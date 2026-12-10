@@ -87,6 +87,20 @@
       "model": "qwen/qwen3-14b",
       "source": "issue-1884-seed",
       "operator": "joachimber"
+    },
+    {
+      "endpoint": "https://flop-miner1.silknodes.io",
+      "miner": "5FRcmDSRve8NQgF2hVzyuzEK83XLJpEB5SaJsSY2wyCsiBDp",
+      "model": "qwen/qwen3-4b",
+      "source": "operator-pr",
+      "operator": "silknodes"
+    },
+    {
+      "endpoint": "https://flop-miner2.silknodes.io",
+      "miner": "5EnKaXL9cL7HnYbxYbqohd6C5QEpcJBaVNkejzkHa44BwZ59",
+      "model": "qwen/qwen3-4b",
+      "source": "operator-pr",
+      "operator": "silknodes"
     }
   ],
   "anti_scam": {
