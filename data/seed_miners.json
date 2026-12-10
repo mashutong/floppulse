@@ -49,6 +49,14 @@
       "url": "https://collectif-flop.collectif-flop.workers.dev/api/miners",
       "kind": "miners_api",
       "homepage": "https://collectif-flop.collectif-flop.workers.dev/api/miners"
+    },
+    {
+      "id": "euinfer",
+      "name": "euinfer EU BF16 Fleet (#2919)",
+      "operator": "euinfer",
+      "url": "https://euinfer.stream/api/miners",
+      "kind": "miners_api",
+      "homepage": "https://euinfer.stream"
     }
   ],
   "seed_endpoints": [
