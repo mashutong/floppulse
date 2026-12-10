@@ -1,18 +1,25 @@
-/* FlopPulse Frontend Engine — Vanilla JS (Zero Dependencies, XSS-Safe) */
+/* FlopPulse v0.3 Frontend Engine — Vanilla JS (Zero Dependencies, XSS-Safe) */
 "use strict";
 
 const GATEWAY_MODELS_URL = "https://gateway.testnet.flop.network/v1/models";
 const FAUCET_LIMITS_URL = "https://faucet.flop.network/limits";
-const MODEL_GN = {
-  "qwen/qwen3-8b": 17,
-  "qwen/qwen3-14b": 30,
-  "qwen/qwen3-1.7b": 4,
-  "qwen/qwen3-4b": 9,
+const DUST_ESCROW_FLOOR_FLOP = 0.05;
+
+const MODEL_GN_FALLBACK = {
   "qwen/qwen3-32b-fp8": 66,
-  "qwen/qwen2.5-7b-instruct": 16,
+  "qwen/qwen3.8-27b": 52,
+  "nousresearch/arete-27b": 52,
+  "deepseek-ai/deepseek-v4.1-flash-1017": 33,
+  "qwen/qwen3-14b": 30,
   "qwen/qwen2.5-14b-instruct": 30,
+  "qwen/qwen3-8b": 17,
+  "qwen/qwen2.5-7b-instruct": 16,
   "qwen/qwen2.5-coder-7b-instruct": 16,
+  "qwen/qwen3-4b": 9,
   "qwen/qwen3-30b-a3b-fp8": 7,
+  "qwen/qwen3-30b-a3b-instruct-2507-fp8": 7,
+  "qwen/qwen3-coder-30b-a3b-instruct-fp8": 7,
+  "qwen/qwen3-1.7b": 4,
 };
 
 const I18N = {
@@ -21,20 +28,20 @@ const I18N = {
     scamBannerText:
       "无主网 $FLOP 代币、无官方 Discord/TG/Reddit；严防 Solana 假币 HwCG1Jr...pump / NyHj4o7...pump，并严禁向任何第三方派单/代理钓鱼站提交矿工私钥！",
     scamCheckBtn: "核验域名 / 合约",
-    brandSub: "FLOP Testnet v0.2 聚合观测与健康路由",
+    brandSub: "FLOP Testnet v0.3 实时 Offer 路由与 12/9 算力观测",
     navGas: "Gas 冲击雷达",
-    navRouter: "矿工探活路由",
-    navCrowding: "模型拥挤度",
-    navRoi: "ROI 门控计算器",
+    navRouter: "实时 Offer 路由",
+    navCrowding: "模型权重雷达",
+    navRoi: "12/9 模拟 & ROI",
     navSecurity: "防骗与数据源",
     btnLiveRefresh: "实时拉取网关",
-    heroTitle: "FLOP Testnet 聚合观测与健康路由指挥台",
+    heroTitle: "FLOP Testnet 实时 Offer 报价路由与 12/9 算力效率指挥台",
     heroLead:
-      "v0.2 实时追踪 runtime 1014047 链上 nextFeeMultiplier 与矿工浮存红线，聚合 GitHub #1884 社区目录并通过 POST /session/info-proof 验签与 --via offer 路由，内置全网模型蓝海雷达与 A4000/A6000 解锁折现 ROI 门控引擎。",
+      "v0.3 在 POST /session/info-proof 验签基础上并发探查实时 POST /session/offer 报价与满载状态，接入 FLOPScan 权威链上模型 G_n 与显存门槛，内置 12/9 新规 min(escrow, G_n×price) 模拟器及 runtime 1014047 Gas 雷达。",
     snapshotTimeLabel: "快照时间 (UTC):",
     genesisLabel: "创世哈希:",
     kpiBlock: "最新区块 / 终结性",
-    kpiVerified: "验签就绪直连矿工",
+    kpiVerified: "验签就绪 & 实时 Offer",
     kpiSupplyDemand: "全网矿工 vs 活跃 Agent",
     kpiFaucet: "24h 水龙头消耗率",
     kpiSponsor: "矿工自动赞助队列",
@@ -47,43 +54,67 @@ const I18N = {
     brokerLabel: "免费公共 Broker 健康",
     brokerZeroVoucherNote:
       "免费 Broker 调用得 0 Agent Voucher；keygen 近期见 #2976 (client_address_unknown)",
-    routerHeading: "1. 聚合矿工签名探活路由器（POST /session/info-proof）",
+    routerHeading: "1. 聚合矿工验签 & 实时 /session/offer 报价路由",
     routerDesc:
-      "统一聚合 TensorMesh / FlopMesh / TrackingPort / Tayadesu / Collectif FLOP / jiweiqi168 等目录，实时挑战验签，优先生成 --via offer 命令并高亮稀缺新手破冰节点（≤1.0 FLOP）。",
+      "聚合 #1884 全部社区目录，对验签节点并发探查实时 POST /session/offer 报价、503 满载状态与粉尘陷阱（<0.05 FLOP），并按 12/9 新规计算 G_n/FLOP 性价比与 60s 安全输出上限。",
     searchPlaceholder: "搜索域名 / 矿工 SS58 / 运营商…",
     optAllModels: "全部模型 (All Models)",
     optAllSources: "全部目录来源",
+    sortScore: "排序: 健康分最高",
+    sortGnPerFlop: "排序: G_n/FLOP 性价比",
+    sortEscrowAsc: "排序: 实时押金最低",
+    sortLatencyAsc: "排序: 探活延迟最低",
+    sortSettledDesc: "排序: 24h 成交最多",
     chipVerified: "仅看验签就绪",
-    chipOffer: "Active Offer (--via offer)",
-    chipStarter: "Starter-Safe (≤1.0 FLOP)",
+    chipOffer: "Live Offer (--via offer)",
+    chipStarter: "低押金 (0.05–1.0 FLOP)",
+    chipHideFull: "隐藏 503 满载",
     chipSettled: "有 24h 链上成交",
-    cmdBuilderTitle: "CLI 生成器 (@flop-labs/cli@0.11.0 · RT 1014047):",
+    cmdBuilderTitle: "CLI 生成器 (@flop-labs/cli@0.12.0 · RT 1014047):",
     cmdNewWallet: "新钱包破冰 (--new-wallet)",
-    cmdMaxFlop: "自定义 --max-flop (留空按最低门槛):",
-    d0403Hint: "D-0403 零找零：Active Offer 自动生成 --via offer 并尊重 ≤600s 时长上限",
+    cmdMaxFlop: "自定义 --max-flop (留空按实时报价):",
+    d0403Hint: "0.12.0 提示：Testnet --via offer 需配合 --indexer <URL>；命令已注入 60s 安全 --max-tokens",
     thScore: "健康分",
     thEndpoint: "矿工端点 & 来源",
-    thModel: "实时验签模型",
+    thModel: "验签模型 & 安全上限",
     thProof: "info-proof 探活",
-    thEscrow: "最低托管 (D-0403)",
-    thOnchain: "24h 链上结算率",
+    thEscrow: "实时 Offer & G_n/FLOP",
+    thOnchain: "24h 完成率 / 成交",
     thAction: "直连命令",
     routerFootnote:
-      "提示：匿名 GET /session/info 恒返 HTTP 401，本工具由 GitHub Actions 每 5 分钟以随机 64 位十六进制挑战调用 POST /session/info-proof 验签。严禁路由至自己控制的矿工（自买自卖触发反女巫清零）。",
-    crowdingHeading: "2. 网关全网模型拥挤度与蓝海算力雷达",
+      "提示：v0.3 采集器先以 64 位随机挑战调用 POST /session/info-proof 验签，再对全部在线节点并发探测 POST /session/offer 实时报价与空位。@flop-labs/cli@0.12.0 在 Testnet 无默认 offer indexer，直接运行 --via offer 需传入 --indexer（而 --via auto 无 indexer 时会静默降级 forceOpen 锁仓）。严禁路由至自控矿工（miner != agent）。",
+    crowdingHeading: "2. 全网模型拥挤度、显存门槛与 12/9 算力权重雷达",
     crowdingDesc:
-      "数据源 gateway.testnet.flop.network/v1/models（支持浏览器直连 CORS *）；实时识别红海内卷模型与 ≤5 台矿工的稀缺蓝海池。",
+      "融合 gateway.testnet.flop.network/v1/models（支持浏览器直连 CORS *）与 FLOPScan 链上注册表 /api/models（权威 gflopsPerToken、minVramGb 与最低实时 Offer 价）。",
     btnRefreshModels: "直连网关刷新",
     crowdingFootnote:
-      "策略提示：默认模型 qwen/qwen3-8b 长期吸走 ~42–46% 的网关算力报价；自有 ≥16GB/48GB NVIDIA 节点应重点追踪 qwen/qwen3-30b-a3b-fp8、qwen/qwen2.5-coder-7b-instruct 与 qwen/qwen2.5-14b-instruct 等蓝海池并在 #1884 公开 HTTPS 端点。",
-    roiHeading: "3. GPU 租金 vs Voucher 门控计算器 & Agent 池测算",
+      "12/9 新规策略提示：Voucher 改为按 G_n 计分后，qwen3-30b-a3b / qwen3-coder-30b-a3b 等 MoE 模型虽挂 30B 之名但仅 7 G_n/tok（不到 8B 的一半），切勿误当高产模型！Agent 优先选择供给充足的低押金 qwen/qwen3-14b (30 G_n/tok, 0.5–1.0 FLOP)，有空位时择优 qwen/qwen3-32b-fp8 (66 G_n/tok)。",
+    roiHeading: "3. 12/9 新规算力/押金模拟器 & GPU/Agent ROI 门控",
     roiDesc:
-      "公式与本仓库 flop_roi_model.py 逐项对齐：内置解锁现值系数（PV）、H100e 算力加权、50%/75%/100% 池子拆分与 ≥1.5x 安全边际自动判停。",
-    roiSyncBadge: "精确对齐 · flop_roi_model.py",
+      "内置 12 月 9 日 Vouchers = min(escrow, G_n × fixed_price) 算力瓶颈测算器，并完整保留与 flop_roi_model.py 逐项对齐的矿工云卡门控与 Agent 12 亿池折现模型。",
+    roiSyncBadge: "12/9 新规 + 精确 ROI 对齐",
+    tabDec9: "12/9 新规 Voucher 模拟器",
     tabMiner: "矿工云卡 ROI 门控 (@mycndota)",
     tabAgent: "零卡 Agent 12 亿池博弈",
     tabPv: "三大队列解锁折现 PV 对照",
-    lblPreset: "硬件预设（含 @mycndota 12/6 A4000 16GB 实测；严格区分 NVIDIA vs AMD）",
+    vsimLblModel: "推理模型（自动同步 FLOPScan 权威 G_n/token 与安全输出上限）",
+    vsimLblInput: "单轮输入 Tokens (Prompt)",
+    vsimLblOutput: "单轮输出 Tokens (Completion)",
+    vsimLblTurns: "同通道轮数 (Turns)",
+    vsimLblEscrow: "通道押金 Escrow (FLOP)",
+    vsimLblPrice: "固定算力单价 fixed_price (FLOP / G_n · 官方最终系数见 #3362)",
+    vsimVerdictTitle: "Vouchers = min(escrow, G_n × price)",
+    vsimFinalLabel: "单次预计 Voucher",
+    vsimMTotalGn: "本次会话总算力 (G_n processed)",
+    vsimMComputeSide: "算力侧券额 (G_n × fixed_price)",
+    vsimMEscrowCap: "触及当前押金上限所需算力",
+    vsimMEfficiency: "每 1 FLOP 押金买到的算力",
+    vsimMVs25: "对比 2.50 FLOP 高押金节点效率",
+    vsimFootnote:
+      "口径说明：在 2e-8 FLOP/G_n 参考价下，0.50 FLOP 已对应 25M G_n 上限；相同算力下多付 1.0–2.5 FLOP 不会增加任何 Voucher（除非用更高成功率/吞吐换取）。最终 fixed_price、Agent 追溯范围与 prefill/cache 计量待 flop-labs/network#3362 官方定稿。",
+    minerDec9RiskBanner:
+      "12/9 风险警示：目前测试网 ~216 个私密未公开 32B-FP8 集群占据全网 97.1% 原始 G_n，叠加新规追溯重算与 2 小时 TOPLOC 100% 罚没红线；下列 H100e 均分模型仅作理论门控参考，云端租卡前务必等待反刷量补丁与最终规则落地！",
+    lblPreset: "硬件预设（含 @mycndota A4000/A6000 实测；严格区分 NVIDIA vs AMD）",
     lblPriceMode: "定价输入方式",
     optVoucherMode: "直接输入二级 Voucher 价 ($/voucher)",
     optFlopMode: "输入主网 $FLOP 价 × 解锁 PV",
@@ -109,14 +140,14 @@ const I18N = {
     lblAgentCount: "有效满额竞争 Agent 数（日耗 10 FLOP 等效）",
     lblAgentFlopPrice: "预期主网 $FLOP 价 ($)",
     lblAgentVps: "VPS 月成本 ($/mo，本地填 0)",
-    lblAgentReliability: "健康路由结算倍增系数（相对 2/3 失败普通脚本）",
+    lblAgentReliability: "健康路由有效 G_n 产出倍增系数（相对高超时普通脚本）",
     agentSpreadLabel: "乐观 / 保守 PV 价差",
     aDailyGross: "日均毛产出 / 90 天累计",
     aBasePv: "90 天基准现值 (Base PV = 0.501)",
     aRangePv: "保守 (0.255) ~ 乐观 (0.810) 区间",
     aVpsCost: "90 天固定成本 / Base 回本 $FLOP 价",
     agentDilutionNote:
-      "实测窗口：12 月 6 日全网活跃矿工已超活跃 Agent，且水龙头出现 21:1 破冰断层；务必使用独立钱包连接第三方矿工（切勿用免费 Broker，得 0 分）。",
+      "12/9 实战策略：同池按有效 G_n 比例分配时，共同的 fixed_price 系数会相互抵消，决定收益的是“零锁仓高成功率 + 低押金高 G_n 模型（如 0.5–1.0 FLOP 的 14B）”；严禁自买自卖，切勿使用 0 Voucher 的免费 Broker。",
     pvCohort: "空投队列",
     pvRule: "解锁机制",
     pvCons: "保守 (r=60%)",
@@ -125,38 +156,38 @@ const I18N = {
     pvInsight: "二级 Voucher 错价套利启示",
     secHeading: "4. 官方域名/假币即时核验 & 采集器健康诊断",
     secDesc:
-      "对照 flop.finance/official/ 核验任何链接或代币地址；透明展示全部上游端点状态与 CORS 架构原因。",
+      "对照 flop.finance/official/ 核验任何链接或代币地址；透明展示全部上游端点、FLOPScan 模型表与实时 /session/offer 探活覆盖诊断。",
     verifyTitle: "粘贴任意域名、URL 或代币合约即时验真",
     verifyPlaceholder: "例如: flop.finance 或 HwCG1Jr6RbAVsKX1qTaH6JtFYGeE6zaLd13W44YGpump",
     btnVerify: "核验",
     verifyIdle: "输入域名或合约地址即可对照官方白名单与已知 Solana 假币库进行校验。",
     miningRedline:
-      "矿工 100% 罚没红线：严禁在 Google Colab 或抢占式 Spot 实例上挖矿。官方矿工包要求 Linux + NVIDIA CUDA (≥16GB 可跑 qwen3-1.7b / ≥24GB 跑 8B+)、持久化 evidence.key / enclave.seed、公网 DNS (TCP 80/443) 与 2 小时审计响应。",
+      "矿工 100% 罚没红线：严禁在 Google Colab 或抢占式 Spot 实例上挖矿。官方矿工包要求 Linux + NVIDIA CUDA（14B 需 ≥28GB、32B-FP8 需 ≥32GB）、持久化 evidence.key / enclave.seed、公网 DNS (TCP 80/443) 与 2 小时审计响应。",
     phishingTitle: "高危矿工钓鱼警报（第三方派单 / 代理索要私钥）",
     knownScamsTitle: "已知高危非官方 Solana 假 $FLOP 合约",
     diagTitle: "上游数据源与社区目录实时采集状态",
     footerTag:
-      "非官方社区开源工具，无任何私募/代币/资金托管；全部数据源自公开 Testnet API 与 GitHub #1884 社区目录。",
+      "非官方社区开源工具，无任何私募/代币/资金托管；全部数据源自公开 Testnet API、FLOPScan 与 GitHub #1884 社区目录。",
   },
   en: {
     scamTag: "ANTI-SCAM",
     scamBannerText:
       "NO mainnet $FLOP token & NO official Discord/TG/Reddit. Beware fake Solana tokens HwCG1Jr...pump / NyHj4o7...pump AND third-party order-referral/proxy phishing sites asking miners for private keys!",
     scamCheckBtn: "Verify Domain / Token",
-    brandSub: "FLOP Testnet v0.2 Telemetry & Router",
+    brandSub: "FLOP Testnet v0.3 Live Offer Router & Dec 9 Compute Telemetry",
     navGas: "Gas Radar",
-    navRouter: "Miner Router",
-    navCrowding: "Model Crowding",
-    navRoi: "ROI Gate",
+    navRouter: "Live Offer Router",
+    navCrowding: "Model Weights",
+    navRoi: "Dec 9 Sim & ROI",
     navSecurity: "Security & Sources",
     btnLiveRefresh: "Live Gateway Sync",
-    heroTitle: "FLOP Testnet Aggregated Telemetry & Health Router",
+    heroTitle: "FLOP Testnet Live Offer Router & Dec 9 Compute Efficiency Desk",
     heroLead:
-      "v0.2 tracks live runtime 1014047 nextFeeMultiplier & miner float red lines, aggregates GitHub #1884 directories with POST /session/info-proof verification & --via offer routing, plus live model crowding and A4000/A6000 unlock-adjusted ROI gating.",
+      "v0.3 probes both POST /session/info-proof and live POST /session/offer quotes/capacity across #1884 directories, syncs authoritative FLOPScan model G_n & VRAM, simulates Dec 9 Vouchers = min(escrow, G_n×price), and monitors runtime 1014047 Gas.",
     snapshotTimeLabel: "Snapshot (UTC):",
     genesisLabel: "Genesis Hash:",
     kpiBlock: "Latest Block / Finality",
-    kpiVerified: "Verified Ready Miners",
+    kpiVerified: "Verified & Live Offers",
     kpiSupplyDemand: "Miners vs Active Agents",
     kpiFaucet: "24h Faucet Utilization",
     kpiSponsor: "Miner Sponsor Queue",
@@ -169,43 +200,67 @@ const I18N = {
     brokerLabel: "Free Public Broker Health",
     brokerZeroVoucherNote:
       "Free broker calls earn 0 Agent Vouchers; keygen has hit #2976 (client_address_unknown)",
-    routerHeading: "1. Aggregated Miner Health Router (POST /session/info-proof)",
+    routerHeading: "1. Aggregated Miner Proof & Live /session/offer Router",
     routerDesc:
-      "Unifies TensorMesh, FlopMesh, TrackingPort, Tayadesu, Collectif FLOP & jiweiqi168 with cryptographic liveness probes, --via offer routing, and scarce starter-safe (≤1.0 FLOP) highlights.",
+      "Unifies #1884 directories, probes live POST /session/offer quotes, flags 503 FULL capacity & <0.05 FLOP dust traps, and ranks nodes by Dec 9 G_n/FLOP efficiency and 60s-safe token caps.",
     searchPlaceholder: "Search endpoint / SS58 / operator…",
     optAllModels: "All Models",
     optAllSources: "All Directories",
+    sortScore: "Sort: Health Score",
+    sortGnPerFlop: "Sort: Best G_n/FLOP",
+    sortEscrowAsc: "Sort: Lowest Escrow",
+    sortLatencyAsc: "Sort: Lowest Latency",
+    sortSettledDesc: "Sort: Most 24h Settled",
     chipVerified: "Verified Ready Only",
-    chipOffer: "Active Offer (--via offer)",
-    chipStarter: "Starter-Safe (≤1.0 FLOP)",
+    chipOffer: "Live Offer (--via offer)",
+    chipStarter: "Low Escrow (0.05–1.0 FLOP)",
+    chipHideFull: "Hide 503 FULL",
     chipSettled: "Has 24h Settlements",
-    cmdBuilderTitle: "CLI Builder (@flop-labs/cli@0.11.0 · RT 1014047):",
+    cmdBuilderTitle: "CLI Builder (@flop-labs/cli@0.12.0 · RT 1014047):",
     cmdNewWallet: "Starter Bootstrap (--new-wallet)",
-    cmdMaxFlop: "Custom --max-flop (blank = auto):",
-    d0403Hint: "D-0403 Zero-Refund: Active Offers emit --via offer & respect ≤600s max duration",
+    cmdMaxFlop: "Custom --max-flop (blank = live quote):",
+    d0403Hint: "0.12.0 Note: Testnet --via offer requires --indexer <URL>; 60s-safe --max-tokens included",
     thScore: "Score",
     thEndpoint: "Endpoint & Sources",
-    thModel: "Verified Model",
+    thModel: "Verified Model & Cap",
     thProof: "info-proof Probe",
-    thEscrow: "Min Escrow (D-0403)",
-    thOnchain: "24h On-Chain Rate",
+    thEscrow: "Live Offer & G_n/FLOP",
+    thOnchain: "24h Done / Settled",
     thAction: "Direct CLI",
     routerFootnote:
-      "Note: anonymous GET /session/info always returns HTTP 401. Our GitHub Actions collector runs every 5 min with a fresh 64-hex challenge to POST /session/info-proof. Never self-deal to your own miner (disqualification).",
-    crowdingHeading: "2. Gateway Live Model Crowding & Niche Compute Radar",
+      "Note: v0.3 verifies POST /session/info-proof with a fresh 64-hex challenge, then probes live POST /session/offer quotes & capacity on every verified node. In @flop-labs/cli@0.12.0, Testnet has no default offer indexer so --via offer requires --indexer (while --via auto silently falls back to forceOpen). Never self-deal (miner != agent).",
+    crowdingHeading: "2. Model Crowding, VRAM Floors & Dec 9 Compute Weight Radar",
     crowdingDesc:
-      "Powered by gateway.testnet.flop.network/v1/models (CORS * browser-accessible). Highlights crowded default pools vs ≤5 miner underserved niches.",
+      "Combines gateway.testnet.flop.network/v1/models (browser CORS *) with authoritative FLOPScan /api/models (gflopsPerToken, minVramGb & lowest live offer escrow).",
     btnRefreshModels: "Live Gateway Refresh",
     crowdingFootnote:
-      "Strategy tip: default qwen/qwen3-8b absorbs ~42–46% of gateway miner quotes. Owned >=16GB/48GB NVIDIA hosts should watch underserved niches (qwen3-30b-a3b-fp8, qwen2.5-coder-7b-instruct, qwen2.5-14b-instruct) and publish HTTPS endpoints in #1884.",
-    roiHeading: "3. GPU Rent vs. Voucher ROI Gate & Agent Pool Simulator",
+      "Dec 9 strategy: under G_n-based vouchers, MoE models like qwen3-30b-a3b / qwen3-coder-30b-a3b score only 7 G_n/tok (less than half of 8B) despite the 30B label. Agents get the best reliability & value on low-escrow qwen/qwen3-14b (30 G_n/tok, 0.5–1.0 FLOP) and opportunistic qwen/qwen3-32b-fp8 (66 G_n/tok).",
+    roiHeading: "3. Dec 9 Compute/Escrow Simulator & GPU/Agent ROI Gate",
     roiDesc:
-      "Exact formula parity with flop_roi_model.py: unlock-adjusted PV multipliers, H100e weighting, 50%/75%/100% pool split sensitivity, and ≥1.5x GO margin.",
-    roiSyncBadge: "Exact Parity · flop_roi_model.py",
+      "Models Dec 9 Vouchers = min(escrow, G_n × fixed_price) alongside exact flop_roi_model.py parity for Miner GPU gating and the 1.2B Agent pool.",
+    roiSyncBadge: "Dec 9 Rule + Exact ROI Parity",
+    tabDec9: "Dec 9 Voucher Simulator",
     tabMiner: "Miner ROI Gate (@mycndota)",
     tabAgent: "Zero-GPU Agent 1.2B Pool",
     tabPv: "Unlock-Adjusted PV Matrix",
-    lblPreset: "Hardware Preset (incl. @mycndota Dec 6 A4000 16GB; NVIDIA vs AMD ROCm)",
+    vsimLblModel: "Inference Model (synced from FLOPScan authoritative G_n/token & safe cap)",
+    vsimLblInput: "Input Tokens / Turn (Prompt)",
+    vsimLblOutput: "Output Tokens / Turn (Completion)",
+    vsimLblTurns: "Turns in Channel",
+    vsimLblEscrow: "Channel Escrow (FLOP)",
+    vsimLblPrice: "Fixed Price per G_n (FLOP/G_n · final params pending #3362)",
+    vsimVerdictTitle: "Vouchers = min(escrow, G_n × price)",
+    vsimFinalLabel: "Est. Session Voucher",
+    vsimMTotalGn: "Total Session Compute (G_n processed)",
+    vsimMComputeSide: "Compute-Side Voucher (G_n × price)",
+    vsimMEscrowCap: "G_n Required to Hit Escrow Cap",
+    vsimMEfficiency: "Compute Bought per 1 FLOP Escrow",
+    vsimMVs25: "Efficiency vs 2.50 FLOP Offer",
+    vsimFootnote:
+      "Note: at 2e-8 FLOP/G_n, a 0.50 FLOP escrow already caps at 25M G_n — paying 1.0–2.5 FLOP for the same compute yields zero extra vouchers unless reliability/throughput justifies it. Final fixed_price, Agent retroactive scope & prefill/cache rules are pending flop-labs/network#3362.",
+    minerDec9RiskBanner:
+      "Dec 9 Risk Alert: ~216 unlisted private 32B-FP8 nodes currently generate 97.1% of raw testnet G_n amid pending retroactive rule clarifications and 100% TOPLOC slashing. Treat the H100e equal-pool calculator below as theoretical reference only before renting cloud GPUs.",
+    lblPreset: "Hardware Preset (incl. @mycndota A4000/A6000; NVIDIA vs AMD ROCm)",
     lblPriceMode: "Pricing Mode",
     optVoucherMode: "Direct Secondary Voucher Price ($/voucher)",
     optFlopMode: "Mainnet $FLOP Price × Unlock PV",
@@ -231,14 +286,14 @@ const I18N = {
     lblAgentCount: "Effective Full-Cap Competing Agents (10 FLOP/day eq.)",
     lblAgentFlopPrice: "Expected Mainnet $FLOP Price ($)",
     lblAgentVps: "VPS Monthly Cost ($/mo, 0 if local)",
-    lblAgentReliability: "Health-Router Settlement Multiplier (vs 2/3-fail baseline)",
+    lblAgentReliability: "Effective G_n Settlement Multiplier (vs naive scripts)",
     agentSpreadLabel: "Optimistic / Conservative PV Spread",
     aDailyGross: "Daily Gross / 90d Cumulative",
     aBasePv: "90d Base PV (Multiplier 0.501)",
     aRangePv: "Conservative (0.255) ~ Optimistic (0.810)",
     aVpsCost: "90d Fixed Cost / Base Break-Even $FLOP",
     agentDilutionNote:
-      "Live signal: Registered miners outnumber active agents while starter faucet faces a 21:1 bottleneck. Route to independent third-party miners (never free public broker = 0 Vouchers).",
+      "Dec 9 takeaway: when everyone in the Agent pool is compute-bound, a shared fixed_price cancels out in pro-rata pool share — winning comes from zero-lockup reliability and high G_n/FLOP routing (0.5–1.0 FLOP Qwen3-14B). Never self-deal and never rely on the 0-Voucher free broker.",
     pvCohort: "Airdrop Cohort",
     pvRule: "Unlock Mechanics",
     pvCons: "Conservative (r=60%)",
@@ -247,18 +302,18 @@ const I18N = {
     pvInsight: "Secondary Voucher Pricing Takeaway",
     secHeading: "4. Official Domain / Scam Verifier & Collector Diagnostics",
     secDesc:
-      "Check any URL, domain, or contract against flop.finance/official/ and inspect live status across all upstream telemetry sources.",
+      "Check any URL, domain, or contract against flop.finance/official/ and inspect live status across FLOPScan, community directories, and /session/offer probes.",
     verifyTitle: "Paste any URL, domain, or token address to verify",
     verifyPlaceholder: "e.g., flop.finance or HwCG1Jr6RbAVsKX1qTaH6JtFYGeE6zaLd13W44YGpump",
     btnVerify: "Check",
     verifyIdle: "Enter a domain or token contract to check against the official whitelist and known scam tokens.",
     miningRedline:
-      "100% Slash Red Line: NEVER mine on Google Colab or preemptible spot GPUs. Official miner pack requires Linux + NVIDIA CUDA (≥16GB for qwen3-1.7b / ≥24GB for 8B+), persistent evidence.key / enclave.seed, public DNS (TCP 80/443), and 2h audit response.",
+      "100% Slash Red Line: NEVER mine on Google Colab or preemptible spot GPUs. Official miner pack requires Linux + NVIDIA CUDA (14B ≥28GB, 32B-FP8 ≥32GB), persistent evidence.key / enclave.seed, public DNS (TCP 80/443), and 2h audit response.",
     phishingTitle: "Critical Miner Phishing Warning (Order-Referral / Proxy Key Theft)",
     knownScamsTitle: "Known Unofficial Solana Fake $FLOP Contracts",
     diagTitle: "Upstream Sources & Community Directory Collector Status",
     footerTag:
-      "Unofficial open-source community tool. No token, no fundraising, no custody. Grounded in public Testnet APIs & GitHub #1884.",
+      "Unofficial open-source community tool. No token, no fundraising, no custody. Grounded in public Testnet APIs, FLOPScan & GitHub #1884.",
   },
 };
 
@@ -269,6 +324,7 @@ const state = {
   modelsLiveOverride: null,
   faucetLiveOverride: null,
   expandedRow: null,
+  showAllRows: false,
 };
 
 function escapeHtml(val) {
@@ -289,7 +345,7 @@ function fmtCompact(n) {
   if (n === null || n === undefined || !Number.isFinite(Number(n))) return "--";
   const v = Number(n);
   if (Math.abs(v) >= 1e9) return (v / 1e9).toFixed(2) + "B";
-  if (Math.abs(v) >= 1e6) return (v / 1e6).toFixed(1) + "M";
+  if (Math.abs(v) >= 1e6) return (v / 1e6).toFixed(2) + "M";
   if (Math.abs(v) >= 1e3) return (v / 1e3).toFixed(1) + "K";
   return v.toFixed(0);
 }
@@ -298,20 +354,35 @@ function fmtUsd(n, digits = 2) {
   if (n === null || n === undefined || !Number.isFinite(Number(n))) return "--";
   const v = Number(n);
   const sign = v < 0 ? "-" : "";
-  return sign + "$" + Math.abs(v).toLocaleString("en-US", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
+  return (
+    sign +
+    "$" +
+    Math.abs(v).toLocaleString("en-US", {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    })
+  );
 }
 
 function fmtSignedUsd(n, digits = 2) {
   if (n === null || n === undefined || !Number.isFinite(Number(n))) return "--";
   const v = Number(n);
   const sign = v > 0 ? "+" : v < 0 ? "-" : "";
-  return sign + "$" + Math.abs(v).toLocaleString("en-US", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
+  return (
+    sign +
+    "$" +
+    Math.abs(v).toLocaleString("en-US", {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    })
+  );
+}
+
+function fmtFlop(n) {
+  if (n === null || n === undefined || !Number.isFinite(Number(n))) return "--";
+  const v = Number(n);
+  if (v > 0 && v < 0.01) return v.toExponential(2);
+  return Number(v.toFixed(4)).toString();
 }
 
 function shortAddr(addr) {
@@ -370,7 +441,40 @@ function applyLanguage() {
   if (btn) btn.textContent = state.lang === "zh" ? "EN" : "中文";
   if (state.snapshot) {
     renderPresetOptions();
+    populateDec9ModelSelect();
     renderAll();
+  }
+}
+
+/* ---------- Snapshot Freshness Badge ---------- */
+function renderFreshnessBadge() {
+  const snap = state.snapshot;
+  const badge = document.getElementById("meta-freshness-badge");
+  if (!snap || !badge) return;
+  const parsed = Date.parse(snap.generated_at_utc || "");
+  if (!Number.isFinite(parsed)) {
+    badge.className = "badge badge-neutral freshness-badge";
+    badge.textContent = "--";
+    return;
+  }
+  const ageMin = Math.max(0, Math.round((Date.now() - parsed) / 60000));
+  const ageLabel =
+    ageMin < 60
+      ? `${ageMin}m`
+      : ageMin < 1440
+      ? `${(ageMin / 60).toFixed(1)}h`
+      : `${(ageMin / 1440).toFixed(1)}d`;
+
+  if (ageMin <= 30) {
+    badge.className = "badge badge-emerald freshness-badge";
+    badge.textContent = state.lang === "zh" ? `新鲜 · ${ageLabel} 前` : `FRESH · ${ageLabel} ago`;
+  } else if (ageMin <= 120) {
+    badge.className = "badge badge-amber freshness-badge";
+    badge.textContent = state.lang === "zh" ? `偏旧 · ${ageLabel} 前` : `AGED · ${ageLabel} ago`;
+  } else {
+    badge.className = "badge badge-crimson freshness-badge";
+    badge.textContent =
+      state.lang === "zh" ? `快照陈旧 · ${ageLabel} 前 (点此拉取网关)` : `STALE · ${ageLabel} ago (Sync Live)`;
   }
 }
 
@@ -383,6 +487,8 @@ function renderKpis() {
   const summary = snap.network?.summary || {};
 
   document.getElementById("meta-snapshot-time").textContent = snap.generated_at_utc || "--";
+  renderFreshnessBadge();
+
   const gen = snap.collector?.testnet_genesis_hash || "";
   if (gen.length > 16) {
     document.getElementById("meta-genesis").textContent = gen.slice(0, 10) + "…" + gen.slice(-6);
@@ -393,26 +499,30 @@ function renderKpis() {
     document.getElementById("kpi-block").textContent = "#" + fmtInt(scan.latest_block);
     const lag = scan.finality_lag_blocks != null ? scan.finality_lag_blocks + "b lag" : "";
     const tps = scan.tps != null ? scan.tps.toFixed(2) + " TPS" : "";
-    document.getElementById("kpi-block-sub").textContent =
-      [tps, lag, scan.consensus_state || ""].filter(Boolean).join(" · ");
+    document.getElementById("kpi-block-sub").textContent = [tps, lag, scan.consensus_state || ""]
+      .filter(Boolean)
+      .join(" · ");
   } else {
     document.getElementById("kpi-block").textContent = "503 Era-T";
     document.getElementById("kpi-block-sub").textContent =
       state.lang === "zh" ? "FLOPScan 间歇降级" : "FLOPScan degraded";
   }
 
-  // Verified Miners
-  document.getElementById("kpi-verified").textContent =
-    `${fmtInt(summary.verified_ready_miners)} / ${fmtInt(summary.probed_direct_miners)}`;
+  // Verified Miners & Live Offers
+  const verified = summary.verified_ready_miners ?? 0;
+  const liveOffer = summary.live_offer_available_miners ?? summary.active_offer_verified_miners ?? 0;
+  const fullCnt = summary.live_offer_full_miners ?? 0;
+  document.getElementById("kpi-verified").textContent = `${fmtInt(verified)} (${fmtInt(liveOffer)} offer)`;
   document.getElementById("kpi-verified-sub").textContent =
     state.lang === "zh"
-      ? `Active Offer: ${fmtInt(summary.active_offer_verified_miners)} · 破冰 ≤1.0 FLOP: ${fmtInt(summary.starter_safe_verified_miners)} 台`
-      : `Offers: ${fmtInt(summary.active_offer_verified_miners)} · Starter ≤1.0 FLOP: ${fmtInt(summary.starter_safe_verified_miners)}`;
+      ? `低押金 ≤1 FLOP: ${fmtInt(summary.starter_safe_verified_miners)} · 503 满载: ${fmtInt(fullCnt)} 台`
+      : `Low ≤1 FLOP: ${fmtInt(summary.starter_safe_verified_miners)} · 503 FULL: ${fmtInt(fullCnt)}`;
 
   // Supply vs Demand
   if (scan && scan.registered_miners != null) {
-    document.getElementById("kpi-supply-demand").textContent =
-      `${fmtInt(scan.registered_miners)} / ${fmtInt(scan.active_agents)}`;
+    document.getElementById("kpi-supply-demand").textContent = `${fmtInt(scan.registered_miners)} / ${fmtInt(
+      scan.active_agents
+    )}`;
     document.getElementById("kpi-supply-demand-sub").textContent =
       state.lang === "zh"
         ? `验证者 ${fmtInt(scan.active_validators)} · HTLC ${fmtInt(scan.active_htlcs)}`
@@ -433,28 +543,29 @@ function renderKpis() {
 
   // Faucet 24h Burn
   if (faucet) {
-    document.getElementById("kpi-faucet").textContent =
-      (faucet.daily_utilization_pct ?? 0).toFixed(2) + "%";
-    document.getElementById("kpi-faucet-sub").textContent =
-      `${fmtCompact(faucet.daily_used_flop)} / ${fmtCompact(faucet.daily_limit_flop)} FLOP`;
+    document.getElementById("kpi-faucet").textContent = (faucet.daily_utilization_pct ?? 0).toFixed(2) + "%";
+    document.getElementById("kpi-faucet-sub").textContent = `${fmtCompact(
+      faucet.daily_used_flop
+    )} / ${fmtCompact(faucet.daily_limit_flop)} FLOP`;
 
     const spStatus = faucet.miner_sponsor_status || "--";
-    document.getElementById("kpi-sponsor").textContent =
-      faucet.miner_sponsor_auto_open
-        ? (state.lang === "zh" ? "OPEN (开放)" : "OPEN")
-        : spStatus;
-    document.getElementById("kpi-sponsor-sub").textContent =
-      `Active ${fmtInt(faucet.miner_sponsor_active)} · Auto ${fmtInt(faucet.miner_sponsor_auto_uncalibrated)}/${fmtInt(faucet.miner_sponsor_auto_max)}`;
+    document.getElementById("kpi-sponsor").textContent = faucet.miner_sponsor_auto_open
+      ? state.lang === "zh"
+        ? "OPEN (开放)"
+        : "OPEN"
+      : spStatus;
+    document.getElementById("kpi-sponsor-sub").textContent = `Active ${fmtInt(
+      faucet.miner_sponsor_active
+    )} · Auto ${fmtInt(faucet.miner_sponsor_auto_uncalibrated)}/${fmtInt(faucet.miner_sponsor_auto_max)}`;
   }
 
-  // Campaign Window KPI
   const rc = snap.roi_constants;
   if (rc) {
     document.getElementById("kpi-window").textContent = `${rc.default_scoring_days || 90}d`;
   }
 }
 
-/* ---------- v0.2 Gas Shock & Miner Float Radar Bar ---------- */
+/* ---------- Gas Shock & Miner Float Radar Bar ---------- */
 function renderGasRadar() {
   const snap = state.snapshot;
   const bar = document.getElementById("gas-radar");
@@ -490,7 +601,10 @@ function renderGasRadar() {
     tierBadge.className = `badge ${tm.cls}`;
     tierBadge.textContent = state.lang === "zh" ? tm.zh : tm.en;
 
-    floatVal.textContent = `${Number(gas.miner_min_float_flop).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} FLOP`;
+    floatVal.textContent = `${Number(gas.miner_min_float_flop).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })} FLOP`;
 
     const winMap = {
       low: { cls: "badge-emerald", zh: "绿灯 · 低费率窗口", en: "GREEN · Low Fee Window" },
@@ -502,13 +616,17 @@ function renderGasRadar() {
     winBadge.className = `badge ${wm.cls}`;
     winBadge.textContent = state.lang === "zh" ? wm.zh : wm.en;
 
-    const openFee = gas.est_open_channel_fee_flop != null ? Number(gas.est_open_channel_fee_flop).toFixed(2) : "--";
-    const settleFee = gas.est_settle_fee_flop != null ? Number(gas.est_settle_fee_flop).toFixed(2) : "--";
+    const openFee = gas.est_open_channel_fee_flop != null ? Number(gas.est_open_channel_fee_flop).toFixed(3) : "--";
+    const settleFee = gas.est_settle_fee_flop != null ? Number(gas.est_settle_fee_flop).toFixed(3) : "--";
     feesVal.textContent = `open ≈${openFee} · settle ≈${settleFee} FLOP`;
     feesSub.textContent =
       state.lang === "zh"
-        ? `按 1014047 实证系数估算 (open≈0.01107×, settle≈0.0103×, timeout≈${gas.est_timeout_fee_flop != null ? Number(gas.est_timeout_fee_flop).toFixed(2) : "--"} FLOP)`
-        : `Est. 1014047 coefficients (open≈0.01107×, settle≈0.0103×, timeout≈${gas.est_timeout_fee_flop != null ? Number(gas.est_timeout_fee_flop).toFixed(2) : "--"} FLOP)`;
+        ? `按 1014047 实证系数估算 (open≈0.01107×, settle≈0.0103×, timeout≈${
+            gas.est_timeout_fee_flop != null ? Number(gas.est_timeout_fee_flop).toFixed(3) : "--"
+          } FLOP)`
+        : `Est. 1014047 coefficients (open≈0.01107×, settle≈0.0103×, timeout≈${
+            gas.est_timeout_fee_flop != null ? Number(gas.est_timeout_fee_flop).toFixed(3) : "--"
+          } FLOP)`;
   } else {
     tierBadge.className = "badge badge-neutral";
     tierBadge.textContent = "UNAVAILABLE";
@@ -521,7 +639,6 @@ function renderGasRadar() {
     feesSub.textContent = state.lang === "zh" ? "链上费率 RPC 暂不可用" : "On-chain fee RPC unavailable";
   }
 
-  // Public Broker status badge
   const broker = snap.source_health?.public_broker;
   const bBadge = document.getElementById("broker-status-badge");
   const bVal = document.getElementById("broker-models-val");
@@ -532,12 +649,16 @@ function renderGasRadar() {
       ? `API OK · ${fmtInt(broker.item_count)} models`
       : `DEGRADED (${broker.http_status || "ERR"})`;
     bVal.textContent = isOk
-      ? (state.lang === "zh" ? "模型接口在线 (0 Voucher)" : "Models Up (0 Vouchers)")
-      : (state.lang === "zh" ? "公共 Broker 异常" : "Broker Degraded");
+      ? state.lang === "zh"
+        ? "模型接口在线 (0 Voucher)"
+        : "Models Up (0 Vouchers)"
+      : state.lang === "zh"
+      ? "公共 Broker 异常"
+      : "Broker Degraded";
   }
 }
 
-/* ---------- Module 1: Miner Health Router ---------- */
+/* ---------- Module 1: Miner Health & Live Offer Router ---------- */
 function populateRouterFilters() {
   const snap = state.snapshot;
   if (!snap) return;
@@ -547,9 +668,10 @@ function populateRouterFilters() {
   const counts = {};
   (snap.miners || []).forEach((m) => {
     if (m.model) {
-      if (!counts[m.model]) counts[m.model] = { total: 0, verified: 0 };
+      if (!counts[m.model]) counts[m.model] = { total: 0, verified: 0, offers: 0 };
       counts[m.model].total += 1;
       if (m.probe?.verified) counts[m.model].verified += 1;
+      if (m.probe?.verified && m.has_active_offer) counts[m.model].offers += 1;
     }
   });
   const modelIds = Array.from(
@@ -558,10 +680,10 @@ function populateRouterFilters() {
 
   modelSel.innerHTML = `<option value="all">${escapeHtml(I18N[state.lang].optAllModels)}</option>`;
   modelIds.forEach((id) => {
-    const c = counts[id] || { total: 0, verified: 0 };
+    const c = counts[id] || { total: 0, verified: 0, offers: 0 };
     const opt = document.createElement("option");
     opt.value = id;
-    opt.textContent = `${id} (${c.verified} ok / ${c.total})`;
+    opt.textContent = `${id} (${c.offers} offer / ${c.verified} ok)`;
     modelSel.appendChild(opt);
   });
   if (Array.from(modelSel.options).some((o) => o.value === curModel)) {
@@ -573,12 +695,14 @@ function populateRouterFilters() {
   const srcSet = new Set();
   (snap.miners || []).forEach((m) => (m.sources || []).forEach((s) => srcSet.add(s)));
   srcSel.innerHTML = `<option value="all">${escapeHtml(I18N[state.lang].optAllSources)}</option>`;
-  Array.from(srcSet).sort().forEach((s) => {
-    const opt = document.createElement("option");
-    opt.value = s;
-    opt.textContent = s;
-    srcSel.appendChild(opt);
-  });
+  Array.from(srcSet)
+    .sort()
+    .forEach((s) => {
+      const opt = document.createElement("option");
+      opt.value = s;
+      opt.textContent = s;
+      srcSel.appendChild(opt);
+    });
   if (Array.from(srcSel.options).some((o) => o.value === curSrc)) {
     srcSel.value = curSrc;
   }
@@ -589,19 +713,24 @@ function buildDynamicCli(miner) {
   const starter = document.getElementById("cmd-starter-mode").checked;
   const customRaw = document.getElementById("cmd-max-flop").value.trim();
   const customVal = customRaw ? Number(customRaw) : null;
+  const rawEscrow =
+    miner.dust_quote_warning || (miner.min_escrow_flop != null && miner.min_escrow_flop < DUST_ESCROW_FLOOR_FLOP)
+      ? null
+      : miner.min_escrow_flop;
+
   let maxFlop;
   if (customVal && Number.isFinite(customVal) && customVal > 0) {
     maxFlop = customVal;
   } else if (starter) {
-    if (miner.min_escrow_flop == null) {
+    if (rawEscrow == null) {
       maxFlop = 0.9;
-    } else if (miner.min_escrow_flop <= 1.0) {
-      maxFlop = Math.max(0.5, miner.min_escrow_flop);
+    } else if (rawEscrow <= 1.0) {
+      maxFlop = Math.max(0.5, rawEscrow);
     } else {
-      maxFlop = miner.min_escrow_flop;
+      maxFlop = rawEscrow;
     }
   } else {
-    maxFlop = miner.min_escrow_flop != null ? Math.max(0.2, miner.min_escrow_flop) : 0.9;
+    maxFlop = rawEscrow != null ? Math.max(DUST_ESCROW_FLOOR_FLOP, rawEscrow) : 0.9;
   }
   const mfStr = Number(maxFlop.toFixed(2)).toString();
   const hasOffer = Boolean(miner.has_active_offer);
@@ -609,9 +738,8 @@ function buildDynamicCli(miner) {
   const viaMode = hasOffer && isVerified ? "offer" : "auto";
   const rawDur = Number(miner.max_duration_seconds);
   const maxDuration =
-    hasOffer && Number.isFinite(rawDur) && rawDur > 0 && rawDur <= 600
-      ? Math.round(rawDur)
-      : 1200;
+    hasOffer && Number.isFinite(rawDur) && rawDur > 0 && rawDur <= 600 ? Math.round(rawDur) : 1200;
+  const recTokens = Number(miner.recommended_max_tokens) || 384;
   const walletFlag = starter ? " --new-wallet" : "";
   return (
     `flop --network testnet session run${walletFlag} ` +
@@ -619,10 +747,45 @@ function buildDynamicCli(miner) {
     `--endpoint ${miner.endpoint} ` +
     `--model ${miner.model} ` +
     `--max-flop ${mfStr} ` +
+    `--max-tokens ${recTokens} ` +
     `--max-duration ${maxDuration} ` +
     `--via ${viaMode} ` +
     `--prompt "Summarize Proof of Inference in two concise sentences."`
   );
+}
+
+function sortMinersList(list, sortKey) {
+  const copy = list.slice();
+  const numOrInf = (v, fallback) => (v != null && Number.isFinite(Number(v)) ? Number(v) : fallback);
+  copy.sort((a, b) => {
+    // Always keep verified miners above unverified unless explicitly mixed
+    const av = a.probe?.verified ? 0 : 1;
+    const bv = b.probe?.verified ? 0 : 1;
+    if (av !== bv) return av - bv;
+
+    if (sortKey === "gn_per_flop") {
+      const ag = numOrInf(a.gn_per_flop_index, -1);
+      const bg = numOrInf(b.gn_per_flop_index, -1);
+      if (bg !== ag) return bg - ag;
+    } else if (sortKey === "escrow_asc") {
+      const ae = a.dust_quote_warning ? 1e9 : numOrInf(a.min_escrow_flop, 1e9);
+      const be = b.dust_quote_warning ? 1e9 : numOrInf(b.min_escrow_flop, 1e9);
+      if (ae !== be) return ae - be;
+    } else if (sortKey === "latency_asc") {
+      const al = numOrInf(a.probe?.latency_ms, 1e9);
+      const bl = numOrInf(b.probe?.latency_ms, 1e9);
+      if (al !== bl) return al - bl;
+    } else if (sortKey === "settled_desc") {
+      const as = numOrInf(a.onchain?.settled_24h, -1);
+      const bs = numOrInf(b.onchain?.settled_24h, -1);
+      if (bs !== as) return bs - as;
+    }
+
+    const diffScore = (b.health_score || 0) - (a.health_score || 0);
+    if (diffScore !== 0) return diffScore;
+    return numOrInf(a.probe?.latency_ms, 1e9) - numOrInf(b.probe?.latency_ms, 1e9);
+  });
+  return copy;
 }
 
 function renderMinersTable() {
@@ -632,29 +795,35 @@ function renderMinersTable() {
   const q = (document.getElementById("filter-search").value || "").trim().toLowerCase();
   const modelFilter = document.getElementById("filter-model").value;
   const sourceFilter = document.getElementById("filter-source").value;
+  const sortKey = document.getElementById("filter-sort")?.value || "score";
   const verifiedOnly = document.getElementById("filter-verified-only").checked;
   const offerOnly = document.getElementById("filter-offer-only").checked;
   const starterOnly = document.getElementById("filter-starter-only").checked;
+  const hideFull = document.getElementById("filter-hide-full")?.checked || false;
   const settledOnly = document.getElementById("filter-settled-only").checked;
 
   document.getElementById("chip-verified").classList.toggle("active", verifiedOnly);
   document.getElementById("chip-offer").classList.toggle("active", offerOnly);
   document.getElementById("chip-starter").classList.toggle("active", starterOnly);
+  document.getElementById("chip-hide-full")?.classList.toggle("active", hideFull);
   document.getElementById("chip-settled").classList.toggle("active", settledOnly);
 
-  // Live counts for Active Offer and Starter-Safe chips (scoped to verifiedOnly toggle)
-  const basePool = (snap.miners || []).filter((m) => (!verifiedOnly || m.probe?.verified));
+  const basePool = (snap.miners || []).filter((m) => !verifiedOnly || m.probe?.verified);
   const offerCount = basePool.filter((m) => m.has_active_offer === true).length;
   const starterCount = basePool.filter((m) => m.starter_safe === true).length;
+  const fullCount = basePool.filter((m) => m.offer_probe?.status === "no_capacity").length;
   const countOfferEl = document.getElementById("count-offer");
   const countStarterEl = document.getElementById("count-starter");
+  const countFullEl = document.getElementById("count-full");
   if (countOfferEl) countOfferEl.textContent = fmtInt(offerCount);
   if (countStarterEl) countStarterEl.textContent = fmtInt(starterCount);
+  if (countFullEl) countFullEl.textContent = fmtInt(fullCount);
 
-  const filtered = (snap.miners || []).filter((m) => {
+  const filteredRaw = (snap.miners || []).filter((m) => {
     if (verifiedOnly && !m.probe?.verified) return false;
     if (offerOnly && !m.has_active_offer) return false;
     if (starterOnly && m.starter_safe !== true) return false;
+    if (hideFull && m.offer_probe?.status === "no_capacity") return false;
     if (settledOnly && !(m.onchain && (m.onchain.settled_24h || 0) > 0)) return false;
     if (modelFilter !== "all" && m.model !== modelFilter) return false;
     if (sourceFilter !== "all" && !(m.sources || []).includes(sourceFilter)) return false;
@@ -667,6 +836,8 @@ function renderMinersTable() {
     }
     return true;
   });
+
+  const filtered = sortMinersList(filteredRaw, sortKey);
 
   const badge = document.getElementById("router-count-badge");
   badge.textContent =
@@ -683,11 +854,12 @@ function renderMinersTable() {
   }
 
   const rowsHtml = [];
-  const cap = filtered.slice(0, 60);
+  const cap = state.showAllRows ? filtered : filtered.slice(0, 60);
   cap.forEach((m) => {
     const score = m.health_score || 0;
     const scoreCls = score >= 80 ? "score-high" : score >= 50 ? "score-mid" : "score-low";
     const probe = m.probe || {};
+    const op = m.offer_probe || null;
     const onchain = m.onchain || null;
 
     let proofHtml;
@@ -696,29 +868,59 @@ function renderMinersTable() {
       const ver = probe.image_version ? ` · v${escapeHtml(probe.image_version)}` : "";
       proofHtml = `<span class="badge badge-emerald">VERIFIED ${lat}</span><div class="endpoint-sub">200 OK${ver}</div>`;
     } else if (probe.probed) {
-      proofHtml = `<span class="badge badge-crimson">FAIL</span><div class="endpoint-sub">${escapeHtml(probe.error || "unreachable")}</div>`;
+      proofHtml = `<span class="badge badge-crimson">FAIL</span><div class="endpoint-sub">${escapeHtml(
+        probe.error || "unreachable"
+      )}</div>`;
     } else {
       proofHtml = `<span class="badge badge-neutral">UNPROBED</span>`;
     }
 
-    let escrowHtml;
-    if (m.min_escrow_flop == null) {
-      escrowHtml = `<span class="badge badge-neutral">${state.lang === "zh" ? "未声明" : "Unlisted"}</span>`;
-    } else if (m.starter_safe) {
-      escrowHtml = `<span class="badge badge-emerald">${m.min_escrow_flop} FLOP · Starter OK</span>`;
+    // Live Offer & G_n/FLOP column
+    let escrowHtml = "";
+    const gnIdx = m.gn_per_flop_index != null ? `${m.gn_per_flop_index} G_n/FLOP` : "";
+    const durTag = m.max_duration_seconds ? `${m.max_duration_seconds}s` : "";
+    const subParts = [gnIdx, durTag].filter(Boolean).join(" · ");
+
+    if (m.dust_quote_warning || op?.status === "dust_quote") {
+      escrowHtml = `<span class="badge badge-crimson">DUST TRAP (${fmtFlop(m.min_escrow_flop)} FLOP)</span>
+        <div class="endpoint-sub">${
+          state.lang === "zh" ? "低于 0.05 FLOP 粉尘下限" : "Below 0.05 FLOP dust floor"
+        }</div>`;
+    } else if (op?.status === "no_capacity") {
+      const refPrice = m.min_escrow_flop != null ? ` · ref ${fmtFlop(m.min_escrow_flop)} FLOP` : "";
+      escrowHtml = `<span class="badge badge-crimson">503 FULL (${state.lang === "zh" ? "满载" : "No Slots"})</span>
+        <div class="endpoint-sub">no free capacity${escapeHtml(refPrice)}</div>`;
+    } else if (op?.status === "available") {
+      const cls = m.starter_safe ? "badge-emerald" : "badge-cobalt";
+      escrowHtml = `<span class="badge ${cls}">${fmtFlop(m.min_escrow_flop)} FLOP · LIVE OFFER</span>
+        <div class="endpoint-sub">${escapeHtml(subParts || "signed quote ok")}</div>`;
+    } else if (m.min_escrow_flop != null) {
+      const cls = m.starter_safe ? "badge-emerald" : "badge-amber";
+      const label = m.starter_safe ? "Starter OK" : ">1 FLOP";
+      escrowHtml = `<span class="badge ${cls}">${fmtFlop(m.min_escrow_flop)} FLOP · ${label}</span>
+        <div class="endpoint-sub">${escapeHtml(subParts || "directory quote")}</div>`;
     } else {
-      escrowHtml = `<span class="badge badge-amber">${m.min_escrow_flop} FLOP · &gt;1 FLOP</span>`;
+      escrowHtml = `<span class="badge badge-neutral">${state.lang === "zh" ? "未报价" : "Unlisted"}</span>`;
     }
 
+    // 24h On-Chain Done & Success Rate
     let onchainHtml = `<span class="endpoint-sub">--</span>`;
     if (onchain && onchain.settled_24h != null) {
+      const dr = onchain.done_rate_24h != null ? Math.round(onchain.done_rate_24h * 100) : null;
       const sr = onchain.success_rate_24h != null ? Math.round(onchain.success_rate_24h * 100) : null;
-      const barCls = sr != null && sr >= 75 ? "" : sr != null && sr >= 50 ? "warn" : "bad";
+      const primaryPct = dr != null ? dr : sr;
+      const primaryLabel = dr != null ? "done" : "ok";
+      const barCls = primaryPct != null && primaryPct >= 75 ? "" : primaryPct != null && primaryPct >= 50 ? "warn" : "bad";
+      const secondaryTxt = dr != null && sr != null && dr !== sr ? ` · ok ${sr}%` : "";
       onchainHtml = `
         <div>
-          ${sr != null ? `<span class="progress-track"><span class="progress-fill ${barCls}" style="width:${sr}%"></span></span><strong class="mono">${sr}%</strong>` : ""}
+          ${
+            primaryPct != null
+              ? `<span class="progress-track"><span class="progress-fill ${barCls}" style="width:${primaryPct}%"></span></span><strong class="mono">${primaryPct}%</strong> <span class="endpoint-sub" style="display:inline;">${primaryLabel}</span>`
+              : ""
+          }
         </div>
-        <div class="endpoint-sub">${fmtInt(onchain.settled_24h)} / ${fmtInt(onchain.opened_24h)} (24h)</div>
+        <div class="endpoint-sub">${fmtInt(onchain.settled_24h)} / ${fmtInt(onchain.opened_24h)}${secondaryTxt}</div>
       `;
     }
 
@@ -728,17 +930,27 @@ function renderMinersTable() {
       .join(" ");
 
     const epClean = escapeHtml(m.endpoint.replace(/^https:\/\//, ""));
-    const offerBadge = m.has_active_offer
-      ? ` <span class="badge badge-cobalt">--via offer</span>`
+    const offerBadge = m.has_active_offer ? ` <span class="badge badge-cobalt">--via offer</span>` : "";
+    const moeBadge = m.is_moe_low_gn
+      ? ` <span class="badge badge-crimson">${state.lang === "zh" ? "MoE 低权" : "MoE Low G_n"}</span>`
       : "";
+    const gnText = m.gn_per_token != null ? `${m.gn_per_token} G_n/tok` : "";
+    const capText = m.recommended_max_tokens ? `≤${m.recommended_max_tokens} tok` : "";
+    const modelMeta = [m.precision || "BF16", gnText, capText].filter(Boolean).join(" · ");
+
     const modelHtml = m.model
-      ? `<div class="mono" style="font-size:12.5px;font-weight:600;">${escapeHtml(m.model)}</div><div class="endpoint-sub">${escapeHtml(m.precision || "BF16")}${offerBadge}</div>`
+      ? `<div class="mono" style="font-size:12.5px;font-weight:600;">${escapeHtml(m.model)}</div>
+         <div class="endpoint-sub">${escapeHtml(modelMeta)}${offerBadge}${moeBadge}</div>`
       : `<span class="endpoint-sub">--</span>`;
 
     const actionHtml = cliCmd
       ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">
-           <button class="btn btn-sm btn-emerald" data-action="copy-cli" data-ep="${escapeHtml(m.endpoint)}">${escapeHtml(I18N[state.lang].btnCopy)} CLI</button>
-           <button class="btn btn-sm" data-action="toggle-cli" data-ep="${escapeHtml(m.endpoint)}">${state.expandedRow === m.endpoint ? "−" : "+"}</button>
+           <button class="btn btn-sm btn-emerald" data-action="copy-cli" data-ep="${escapeHtml(m.endpoint)}">${escapeHtml(
+          I18N[state.lang].btnCopy
+        )} CLI</button>
+           <button class="btn btn-sm" data-action="toggle-cli" data-ep="${escapeHtml(m.endpoint)}">${
+          state.expandedRow === m.endpoint ? "−" : "+"
+        }</button>
          </div>`
       : `<span class="endpoint-sub">${state.lang === "zh" ? "缺 SS58/模型" : "Missing addr"}</span>`;
 
@@ -763,26 +975,57 @@ function renderMinersTable() {
     `);
 
     if (state.expandedRow === m.endpoint && cliCmd) {
+      const advisory = m.has_active_offer
+        ? state.lang === "zh"
+          ? "0.12.0 提醒：Testnet 尚无官方默认 offer indexer，直接运行 --via offer 需同时指定 --indexer <URL>（或用本地单 offer 代理服务转发 POST /session/offer）。"
+          : "CLI 0.12.0 note: Testnet has no built-in offer indexer — pass --indexer <URL> (or serve this miner's live POST /session/offer locally) when running --via offer."
+        : state.lang === "zh"
+        ? "提示：该节点当前未返回可用 Live Offer，--via auto 可能会降级为 forceOpen（高 Gas 时易锁仓），建议优先选带 LIVE OFFER 绿标的节点。"
+        : "Note: No live offer slot detected; --via auto may fall back to forceOpen. Prefer nodes marked LIVE OFFER.";
       rowsHtml.push(`
         <tr class="cmd-preview-row">
           <td colspan="7">
             <div class="cmd-box">
               <code>${escapeHtml(cliCmd)}</code>
-              <button class="btn btn-sm btn-primary" data-action="copy-cli" data-ep="${escapeHtml(m.endpoint)}">${escapeHtml(I18N[state.lang].btnCopy)}</button>
+              <button class="btn btn-sm btn-primary" data-action="copy-cli" data-ep="${escapeHtml(m.endpoint)}">${escapeHtml(
+        I18N[state.lang].btnCopy
+      )}</button>
             </div>
+            <div class="cmd-advisory">${escapeHtml(advisory)}</div>
           </td>
         </tr>
       `);
     }
   });
 
-  if (filtered.length > cap.length) {
+  if (filtered.length > 60) {
     rowsHtml.push(`
       <tr>
         <td colspan="7" class="empty-state">
-          ${state.lang === "zh"
-            ? `已展示得分最高的 ${cap.length} 台（共 ${filtered.length} 台），请使用筛选器精确查找。`
-            : `Showing top ${cap.length} of ${filtered.length} miners. Use filters to narrow down.`}
+          <div class="table-footer-actions">
+            <span>
+              ${
+                state.showAllRows
+                  ? state.lang === "zh"
+                    ? `已展示全部 ${filtered.length} 台匹配矿工。`
+                    : `Showing all ${filtered.length} matching miners.`
+                  : state.lang === "zh"
+                  ? `当前展示前 ${cap.length} 台（共 ${filtered.length} 台匹配）。`
+                  : `Showing top ${cap.length} of ${filtered.length} matching miners.`
+              }
+            </span>
+            <button id="btn-toggle-show-all" class="btn btn-sm" type="button" data-action="toggle-show-all">
+              ${
+                state.showAllRows
+                  ? state.lang === "zh"
+                    ? "收起至前 60 台"
+                    : "Collapse to top 60"
+                  : state.lang === "zh"
+                  ? `展开全部 ${filtered.length} 台`
+                  : `Show all ${filtered.length}`
+              }
+            </button>
+          </div>
         </td>
       </tr>
     `);
@@ -791,7 +1034,7 @@ function renderMinersTable() {
   tbody.innerHTML = rowsHtml.join("");
 }
 
-/* ---------- Module 2: Model Crowding Live Radar ---------- */
+/* ---------- Module 2: Model Crowding & Dec 9 Compute Weight Radar ---------- */
 function renderCrowding() {
   const models = state.modelsLiveOverride || state.snapshot?.models || [];
   const container = document.getElementById("crowding-list");
@@ -814,25 +1057,43 @@ function renderCrowding() {
           : "badge-amber";
       const tierLabel =
         tier === "severely_crowded"
-          ? state.lang === "zh" ? "重度拥挤红海" : "Severely Crowded"
+          ? state.lang === "zh"
+            ? "重度拥挤红海"
+            : "Severely Crowded"
           : tier === "underserved_niche"
-          ? state.lang === "zh" ? "蓝海稀缺池" : "Underserved Niche"
-          : state.lang === "zh" ? "中等竞争" : "Moderately Crowded";
+          ? state.lang === "zh"
+            ? "稀缺小众池"
+            : "Underserved Niche"
+          : state.lang === "zh"
+          ? "中等竞争"
+          : "Moderately Crowded";
 
       const widthPct = Math.max(2, Math.round(((m.miners || 0) / maxMiners) * 100));
       const priceStr = m.flop_per_1m_tokens != null ? `${m.flop_per_1m_tokens.toFixed(2)} FLOP/1M` : "--";
       const gnStr = m.gn_per_token != null ? `${m.gn_per_token} G_n/tok` : "--";
+      const vramStr = m.min_vram_gb != null ? `≥${m.min_vram_gb}GB VRAM` : "";
       const directVerified = m.verified_direct_miners != null ? m.verified_direct_miners : 0;
+      const offerAvail = m.offer_available_miners != null ? m.offer_available_miners : 0;
+      const minEsc = m.min_live_escrow_flop != null ? ` · min ${fmtFlop(m.min_live_escrow_flop)} FLOP` : "";
+      const moeBadge = m.is_moe_low_gn
+        ? ` <span class="badge badge-crimson">${
+            state.lang === "zh" ? `MoE 陷阱 (${m.gn_per_token} G_n/tok)` : `MoE Low (${m.gn_per_token} G_n/tok)`
+          }</span>`
+        : "";
+
+      const metaParts = [m.precision || "BF16", gnStr, vramStr, priceStr].filter(Boolean).join(" · ");
 
       return `
         <div class="crowding-item">
           <div>
-            <div class="model-name">${escapeHtml(m.id)}</div>
-            <div class="model-meta">${escapeHtml(m.precision || "BF16")} · ${gnStr} · ${priceStr}</div>
+            <div class="model-name">${escapeHtml(m.id)}${moeBadge}</div>
+            <div class="model-meta">${escapeHtml(metaParts)}</div>
           </div>
           <div class="bar-wrap">
             <div class="bar-header">
-              <span><strong>${fmtInt(m.miners)}</strong> ${state.lang === "zh" ? "台网关矿工" : "gateway miners"} (${(m.share_pct || 0).toFixed(2)}%)</span>
+              <span><strong>${fmtInt(m.miners)}</strong> ${
+        state.lang === "zh" ? "台网关矿工" : "gateway miners"
+      } (${(m.share_pct || 0).toFixed(2)}%)</span>
               <span class="badge ${badgeCls}">${tierLabel}</span>
             </div>
             <div class="bar-track">
@@ -841,7 +1102,10 @@ function renderCrowding() {
           </div>
           <div class="crowding-stats">
             <div>TPM: <strong>${fmtCompact(m.capacity_tpm)}</strong></div>
-            <div>${state.lang === "zh" ? "直连验签就绪" : "Verified Direct"}: <strong>${fmtInt(directVerified)}</strong></div>
+            <div>${state.lang === "zh" ? "直连验签" : "Verified"}: <strong>${fmtInt(directVerified)}</strong></div>
+            <div>${state.lang === "zh" ? "Live Offer" : "Live Offers"}: <strong>${fmtInt(offerAvail)}</strong>${escapeHtml(
+        minEsc
+      )}</div>
           </div>
         </div>
       `;
@@ -865,22 +1129,39 @@ async function refreshLiveFromBrowser() {
     let updatedParts = [];
     if (mRes.status === "fulfilled" && mRes.value.ok) {
       const payload = await mRes.value.json();
-      const verifiedMap = {};
+      const snapModelMap = {};
       (state.snapshot?.models || []).forEach((x) => {
-        verifiedMap[x.id] = x.verified_direct_miners || 0;
+        snapModelMap[x.id.toLowerCase()] = x;
       });
+      const regMap = {};
+      (state.snapshot?.protocol_economics?.registry_models || []).forEach((x) => {
+        regMap[x.id.toLowerCase()] = x;
+      });
+
       const raw = (payload.data || []).map((item) => {
         const xf = item["x-flop"] || {};
+        const key = String(item.id || "").toLowerCase();
+        const prev = snapModelMap[key] || {};
+        const reg = regMap[key] || {};
         const miners = Array.isArray(xf.price_sources) ? xf.price_sources.length : 0;
-        const gn = MODEL_GN[item.id] ?? null;
+        const gn = reg.gn_per_token ?? prev.gn_per_token ?? MODEL_GN_FALLBACK[key] ?? null;
+        const pricePerGn =
+          reg.epoch_price_per_gflop_flop ??
+          prev.epoch_price_per_gflop_flop ??
+          state.snapshot?.protocol_economics?.epoch_price_per_gflop_flop ??
+          2e-8;
         return {
           id: item.id,
-          precision: xf.registry_precision || "BF16",
+          precision: xf.registry_precision || prev.precision || "BF16",
           miners,
           capacity_tpm: Number(xf.capacity_tpm) || 0,
           gn_per_token: gn,
-          flop_per_1m_tokens: gn != null ? Number((gn * 0.02).toFixed(4)) : null,
-          verified_direct_miners: verifiedMap[item.id] || 0,
+          min_vram_gb: reg.min_vram_gb ?? prev.min_vram_gb ?? null,
+          is_moe_low_gn: Boolean(reg.is_moe_low_gn ?? prev.is_moe_low_gn),
+          flop_per_1m_tokens: gn != null ? Number((gn * pricePerGn * 1e6).toFixed(4)) : null,
+          verified_direct_miners: prev.verified_direct_miners || 0,
+          offer_available_miners: prev.offer_available_miners || 0,
+          min_live_escrow_flop: prev.min_live_escrow_flop ?? null,
         };
       });
       const total = raw.reduce((s, r) => s + r.miners, 0);
@@ -935,7 +1216,143 @@ async function refreshLiveFromBrowser() {
   }
 }
 
-/* ---------- Module 3: Quantitative ROI Gate & Agent Simulator ---------- */
+/* ---------- Module 3A: Dec 9 Compute vs Escrow Voucher Simulator ---------- */
+function getDec9ModelCatalog() {
+  const fromEcon = state.snapshot?.protocol_economics?.registry_models || [];
+  if (fromEcon.length) return fromEcon;
+  return (state.snapshot?.models || [])
+    .filter((m) => m.gn_per_token)
+    .map((m) => ({
+      id: m.id,
+      name: m.name || m.id,
+      gn_per_token: m.gn_per_token,
+      min_vram_gb: m.min_vram_gb ?? null,
+      is_moe_low_gn: Boolean(m.is_moe_low_gn),
+      recommended_max_tokens: m.recommended_max_tokens || 384,
+    }));
+}
+
+function populateDec9ModelSelect() {
+  const sel = document.getElementById("vsim-model");
+  if (!sel) return;
+  const catalog = getDec9ModelCatalog();
+  const prev = sel.value;
+  sel.innerHTML = "";
+  catalog.forEach((m) => {
+    const opt = document.createElement("option");
+    opt.value = m.id;
+    const moeTag = m.is_moe_low_gn ? " [MoE LOW]" : "";
+    const vramTag = m.min_vram_gb ? ` · ≥${m.min_vram_gb}GB` : "";
+    opt.textContent = `${m.id} (${m.gn_per_token} G_n/tok${vramTag})${moeTag}`;
+    sel.appendChild(opt);
+  });
+  if (prev && catalog.some((m) => m.id === prev)) {
+    sel.value = prev;
+  } else if (catalog.some((m) => m.id === "qwen/qwen3-14b")) {
+    sel.value = "qwen/qwen3-14b";
+  }
+}
+
+function computeDec9VoucherSim(syncCapFromModel = false) {
+  const sel = document.getElementById("vsim-model");
+  if (!sel) return;
+  const catalog = getDec9ModelCatalog();
+  const model = catalog.find((m) => m.id === sel.value) || catalog[0];
+  if (!model) return;
+
+  const gnPerTok = Number(model.gn_per_token) || 30;
+  const safeCap = Number(model.recommended_max_tokens) || 384;
+  const outEl = document.getElementById("vsim-output-tokens");
+  if (syncCapFromModel && outEl) {
+    outEl.value = safeCap;
+  }
+
+  const inputTok = Math.max(1, Number(document.getElementById("vsim-input-tokens").value) || 1500);
+  const outputTok = Math.max(1, Number(outEl.value) || safeCap);
+  const turns = Math.max(1, Math.round(Number(document.getElementById("vsim-turns").value) || 1));
+  const escrow = Math.max(0.05, Number(document.getElementById("vsim-escrow").value) || 0.5);
+
+  const presetVal = document.getElementById("vsim-price-preset").value;
+  const customEl = document.getElementById("vsim-price-custom");
+  customEl.style.display = presetVal === "custom" ? "" : "none";
+  const fixedPrice =
+    presetVal === "custom"
+      ? Math.max(1e-12, Number(customEl.value) || 2e-8)
+      : Math.max(1e-12, Number(presetVal) || 2e-8);
+
+  const totalGn = (inputTok + outputTok) * gnPerTok * turns;
+  const computeVoucher = totalGn * fixedPrice;
+  const finalVoucher = Math.min(escrow, computeVoucher);
+  const isEscrowCapped = computeVoucher >= escrow;
+  const gnToHitCap = escrow / fixedPrice;
+  const gnPerFlop = totalGn / escrow;
+  const multVs25 = 2.5 / escrow;
+
+  document.getElementById("vsim-model-hint").textContent = `${gnPerTok} G_n/tok${
+    model.min_vram_gb ? ` · ≥${model.min_vram_gb}GB VRAM` : ""
+  }`;
+  document.getElementById("vsim-safe-cap-hint").textContent = `Safe ≤ ${safeCap} tok`;
+  document.getElementById("vsim-price-hint").textContent = `${fixedPrice.toExponential(1)} FLOP/G_n`;
+
+  const banner = document.getElementById("vsim-banner");
+  const word = document.getElementById("vsim-word");
+  const finalVal = document.getElementById("vsim-final-val");
+  if (isEscrowCapped) {
+    banner.className = "verdict-banner go";
+    word.textContent = state.lang === "zh" ? "ESCROW-CAPPED (吃满押金)" : "ESCROW-CAPPED";
+  } else {
+    banner.className = "verdict-banner hold";
+    word.textContent = state.lang === "zh" ? "COMPUTE-BOUND (算力受限)" : "COMPUTE-BOUND";
+  }
+  finalVal.textContent = `${finalVoucher < 0.01 ? finalVoucher.toFixed(6) : finalVoucher.toFixed(4)} FLOP`;
+
+  const warnEl = document.getElementById("vsim-timeout-warn");
+  if (model.is_moe_low_gn) {
+    warnEl.className = "note-callout danger";
+    warnEl.textContent =
+      state.lang === "zh"
+        ? `MoE 算力陷阱：${model.id} 仅 ${gnPerTok} G_n/tok，同等 token 下算力产出不到 Qwen3-14B (30 G_n/tok) 的 1/4！`
+        : `MoE trap: ${model.id} yields only ${gnPerTok} G_n/tok — less than 1/4 of Qwen3-14B (30 G_n/tok) for identical tokens.`;
+  } else if (outputTok > safeCap) {
+    warnEl.className = "note-callout danger";
+    warnEl.textContent =
+      state.lang === "zh"
+        ? `单轮超时预警：当前输出 ${outputTok} tokens 超过 ${model.id} 建议安全线 (${safeCap})，易撞 60 秒单轮上限导致会话失败。`
+        : `60s turn-timeout risk: ${outputTok} output tokens exceeds the calibrated ${safeCap}-token safe cap for ${model.id}.`;
+  } else if (turns > 1) {
+    const compoundRate = Math.round(Math.pow(0.9, turns) * 1000) / 10;
+    warnEl.className = "note-callout warn";
+    warnEl.textContent =
+      state.lang === "zh"
+        ? `多轮复合风险：若单轮成功率 90%，${turns} 轮全部成功的概率降至 ${compoundRate}%，需先确认同通道部分结算与缓存计量规则。`
+        : `Multi-turn risk: at 90% per-turn reliability, ${turns} sequential turns drop to ${compoundRate}% end-to-end completion.`;
+  } else {
+    warnEl.className = "note-callout";
+    warnEl.textContent =
+      state.lang === "zh"
+        ? `安全参数区间：单轮输出 ${outputTok} ≤ ${safeCap} tokens；${
+            escrow <= 0.5
+              ? "0.50 FLOP 押金已覆盖全部算力需求，无多余押金溢价。"
+              : `若改选 0.50 FLOP 节点，同等算力可节省 ${(escrow - 0.5).toFixed(2)} FLOP 押金。`
+          }`
+        : `Calibrated safe range: ${outputTok} ≤ ${safeCap} tokens; ${
+            escrow <= 0.5
+              ? "0.50 FLOP escrow avoids paying wasted escrow premium."
+              : `switching to a 0.50 FLOP offer saves ${(escrow - 0.5).toFixed(2)} FLOP for the exact same compute.`
+          }`;
+  }
+
+  document.getElementById("vsim-out-gn").textContent = `${fmtInt(totalGn)} G_n (${fmtCompact(totalGn)})`;
+  document.getElementById("vsim-out-compute").textContent = `${computeVoucher.toFixed(6)} FLOP (vs ${escrow.toFixed(2)} cap)`;
+  document.getElementById("vsim-out-cap-gn").textContent = `${fmtCompact(gnToHitCap)} G_n`;
+  document.getElementById("vsim-out-gn-per-flop").textContent = `${fmtInt(gnPerFlop)} G_n / FLOP`;
+  document.getElementById("vsim-out-vs25").textContent =
+    multVs25 >= 1
+      ? `${multVs25.toFixed(2)}× (${state.lang === "zh" ? "更省押金" : "better capital efficiency"})`
+      : `${multVs25.toFixed(2)}× (${state.lang === "zh" ? "押金溢价偏高" : "higher escrow burn"})`;
+}
+
+/* ---------- Module 3B: Quantitative Miner ROI Gate & Agent Simulator ---------- */
 function renderPresetOptions() {
   const presets = state.snapshot?.roi_constants?.hardware_presets || [];
   const sel = document.getElementById("calc-preset");
@@ -986,8 +1403,9 @@ function computeMinerRoi() {
   } else {
     const flopPrice = Math.max(0, Number(document.getElementById("calc-flop-price").value) || 0);
     effectiveVoucherPrice = flopPrice * minerPvSelected;
-    document.getElementById("hint-pv-profile").textContent =
-      `PV=${minerPvSelected.toFixed(3)} → $${effectiveVoucherPrice.toFixed(4)}/v`;
+    document.getElementById("hint-pv-profile").textContent = `PV=${minerPvSelected.toFixed(
+      3
+    )} → $${effectiveVoucherPrice.toFixed(4)}/v`;
   }
 
   const gpuHourly = Math.max(0, Number(document.getElementById("calc-gpu-hourly").value) || 0);
@@ -1052,7 +1470,9 @@ function computeMinerRoi() {
   }
 
   document.getElementById("out-daily-cost").textContent = `${fmtUsd(dailyCost)}/d (${fmtUsd(windowCost)}/${scoringDays}d)`;
-  document.getElementById("out-vouchers-day").textContent = `${dailyVouchers.toLocaleString("en-US", { maximumFractionDigits: 1 })} v/d`;
+  document.getElementById("out-vouchers-day").textContent = `${dailyVouchers.toLocaleString("en-US", {
+    maximumFractionDigits: 1,
+  })} v/d`;
   document.getElementById("out-daily-rev").textContent = `${fmtUsd(dailyRev)}/d`;
   document.getElementById("out-daily-net").textContent = `${fmtSignedUsd(dailyNet)}/d`;
   document.getElementById("out-be-voucher").textContent = `$${beVoucher.toFixed(5)} / GO $${goVoucher.toFixed(5)}`;
@@ -1067,8 +1487,12 @@ function computeMinerRoi() {
         : "1.3058 × mult FLOP";
     tipEl.innerHTML =
       state.lang === "zh"
-        ? `<strong>minEscrow + forceAck 矿工防亏提示：</strong>仅提高 <code>minEscrow</code> 拦不住低价 <code>force-open</code>，必须同步设置 worker <code>forceAck</code> 门限；在 1014047 下须维持活期浮存 &ge; <code>${escapeHtml(liveFloat)}</code> 防止 1010 断流。`
-        : `<strong>minEscrow + forceAck Miner Tip:</strong> Raising <code>minEscrow</code> alone does NOT block unprofitable <code>force-open</code> channels — also set worker <code>forceAck</code> floors and hold &ge; <code>${escapeHtml(liveFloat)}</code> liquid float under runtime 1014047 to avoid 1010 outages.`;
+        ? `<strong>minEscrow + forceAck 矿工防亏提示：</strong>仅提高 <code>minEscrow</code> 拦不住低价 <code>force-open</code>，必须同步设置 worker <code>forceAck</code> 门限；在 1014047 下须维持活期浮存 &ge; <code>${escapeHtml(
+            liveFloat
+          )}</code> 防止 1010 断流。`
+        : `<strong>minEscrow + forceAck Miner Tip:</strong> Raising <code>minEscrow</code> alone does NOT block unprofitable <code>force-open</code> channels — also set worker <code>forceAck</code> floors and hold &ge; <code>${escapeHtml(
+            liveFloat
+          )}</code> liquid float under runtime 1014047 to avoid 1010 outages.`;
   }
 
   const h100Flag = shareMode === "h100e" ? ` --h100e-weight ${h100eWeight}` : "";
@@ -1076,7 +1500,9 @@ function computeMinerRoi() {
   const wdFlag = wdHourly > 0 ? ` --watchdog-hourly ${wdHourly}` : "";
   const gpuCntFlag = gpuCount > 1 ? ` --gpu-count ${gpuCount}` : "";
   document.getElementById("out-roi-cli").textContent =
-    `python3 flop_roi_model.py --voucher-price ${effectiveVoucherPrice.toFixed(5)} --gpu-hourly ${gpuHourly}${wdFlag}${gpuCntFlag} --active-miners ${activeMiners} --scoring-days ${scoringDays}${h100Flag}${poolFlag}`;
+    `python3 flop_roi_model.py --voucher-price ${effectiveVoucherPrice.toFixed(
+      5
+    )} --gpu-hourly ${gpuHourly}${wdFlag}${gpuCntFlag} --active-miners ${activeMiners} --scoring-days ${scoringDays}${h100Flag}${poolFlag}`;
 }
 
 function computeAgentRoi() {
@@ -1117,8 +1543,9 @@ function computeAgentRoi() {
     word.textContent = "NO_GO";
   }
 
-  document.getElementById("out-agent-gross").textContent =
-    `${dailyGross.toLocaleString("en-US", { maximumFractionDigits: 1 })}/d · ${fmtInt(totalGross)} FLOP`;
+  document.getElementById("out-agent-gross").textContent = `${dailyGross.toLocaleString("en-US", {
+    maximumFractionDigits: 1,
+  })}/d · ${fmtInt(totalGross)} FLOP`;
   document.getElementById("out-agent-base-pv").textContent = fmtUsd(pvBase);
   document.getElementById("out-agent-range-pv").textContent = `${fmtUsd(pvCons)} ~ ${fmtUsd(pvOpt)}`;
   document.getElementById("out-agent-cost").textContent = `${fmtUsd(windowCost)} / $${beFlop.toFixed(6)}`;
@@ -1136,15 +1563,25 @@ function renderPvTable() {
     },
     {
       cohort: state.lang === "zh" ? "Agent Voucher (12 亿)" : "Agent Voucher (1.2B)",
-      rule: state.lang === "zh" ? "0% TGE 流动 + 3:1 消费解锁 (75% 算力 + 25% 流动)" : "0% TGE + 3:1 spend-to-unlock (75% compute + 25% liquid)",
+      rule:
+        state.lang === "zh"
+          ? "0% TGE 流动 + 3:1 消费解锁 (75% 算力 + 25% 流动)"
+          : "0% TGE + 3:1 spend-to-unlock (75% compute + 25% liquid)",
       data: pv.agent,
-      insight: state.lang === "zh" ? "3.18x 估值撕裂：散户折价抛售时真实 AI 开发者极具套利空间" : "3.18x spread between speculators & real AI compute buyers",
+      insight:
+        state.lang === "zh"
+          ? "3.18x 估值撕裂：散户折价抛售时真实 AI 开发者极具套利空间"
+          : "3.18x spread between speculators & real AI compute buyers",
     },
     {
       cohort: state.lang === "zh" ? "Validator Grant (12 亿)" : "Validator Grant (1.2B)",
-      rule: state.lang === "zh" ? "0% TGE 流动 + 100% 质押，10 年 120 期月度线性解锁" : "0% TGE + 100% bonded, 10-year monthly linear unlock",
+      rule:
+        state.lang === "zh"
+          ? "0% TGE 流动 + 100% 质押，10 年 120 期月度线性解锁"
+          : "0% TGE + 100% bonded, 10-year monthly linear unlock",
       data: pv.validator,
-      insight: state.lang === "zh" ? "120 万名义席位 @$0.10 的 Base PV 仅 $31,896" : "1.2M grant @$0.10 has ~$31,896 Base PV",
+      insight:
+        state.lang === "zh" ? "120 万名义席位 @$0.10 的 Base PV 仅 $31,896" : "1.2M grant @$0.10 has ~$31,896 Base PV",
     },
   ];
   document.getElementById("pv-tbody").innerHTML = rows
@@ -1206,6 +1643,18 @@ function renderSecurityAndDiagnostics() {
     .join("");
 
   const items = [];
+  const summary = state.snapshot?.network?.summary || {};
+  items.push({
+    name: "live_offer_prober (POST /session/offer)",
+    status: (summary.live_offer_available_miners || 0) > 0 ? "ok" : "degraded",
+    detail: `avail=${fmtInt(summary.live_offer_available_miners)} · full(503)=${fmtInt(
+      summary.live_offer_full_miners
+    )} · dust=${fmtInt(summary.live_offer_dust_miners)} · escrow_known=${fmtInt(
+      summary.escrow_known_verified_miners
+    )}/${fmtInt(summary.verified_ready_miners)}`,
+    error: null,
+  });
+
   const sh = state.snapshot?.source_health || {};
   Object.entries(sh).forEach(([key, val]) => {
     const extra = val.advisory ? ` · ${val.advisory}` : "";
@@ -1315,6 +1764,7 @@ function renderAll() {
   populateRouterFilters();
   renderMinersTable();
   renderCrowding();
+  computeDec9VoucherSim(false);
   computeMinerRoi();
   computeAgentRoi();
   renderPvTable();
@@ -1337,18 +1787,39 @@ function bindEvents() {
 
   document.getElementById("btn-live-refresh").addEventListener("click", refreshLiveFromBrowser);
   document.getElementById("btn-refresh-models").addEventListener("click", refreshLiveFromBrowser);
+  document.getElementById("meta-freshness-badge")?.addEventListener("click", refreshLiveFromBrowser);
 
-  ["filter-search", "filter-model", "filter-source", "filter-verified-only", "filter-offer-only", "filter-starter-only", "filter-settled-only", "cmd-starter-mode", "cmd-max-flop"].forEach((id) => {
+  [
+    "filter-search",
+    "filter-model",
+    "filter-source",
+    "filter-sort",
+    "filter-verified-only",
+    "filter-offer-only",
+    "filter-starter-only",
+    "filter-hide-full",
+    "filter-settled-only",
+    "cmd-starter-mode",
+    "cmd-max-flop",
+  ].forEach((id) => {
     const el = document.getElementById(id);
     if (!el) return;
-    el.addEventListener(el.type === "search" || el.type === "number" ? "input" : "change", renderMinersTable);
+    el.addEventListener(el.type === "search" || el.type === "number" ? "input" : "change", () => {
+      state.showAllRows = false;
+      renderMinersTable();
+    });
   });
 
   document.getElementById("miners-tbody").addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-action]");
     if (!btn) return;
-    const ep = btn.getAttribute("data-ep");
     const action = btn.getAttribute("data-action");
+    if (action === "toggle-show-all") {
+      state.showAllRows = !state.showAllRows;
+      renderMinersTable();
+      return;
+    }
+    const ep = btn.getAttribute("data-ep");
     const miner = (state.snapshot?.miners || []).find((m) => m.endpoint === ep);
     if (!miner) return;
 
@@ -1375,6 +1846,25 @@ function bindEvents() {
     });
   });
 
+  // Dec 9 Voucher simulator bindings
+  document.getElementById("vsim-model")?.addEventListener("change", () => computeDec9VoucherSim(true));
+  ["vsim-input-tokens", "vsim-output-tokens", "vsim-turns", "vsim-escrow", "vsim-price-preset", "vsim-price-custom"].forEach(
+    (id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener(el.tagName === "SELECT" ? "change" : "input", () => computeDec9VoucherSim(false));
+    }
+  );
+  document.querySelectorAll(".quick-pill[data-escrow]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const el = document.getElementById("vsim-escrow");
+      if (el) {
+        el.value = btn.getAttribute("data-escrow");
+        computeDec9VoucherSim(false);
+      }
+    });
+  });
+
   // Miner calculator bindings
   document.getElementById("calc-preset").addEventListener("change", applyPreset);
   const minersRange = document.getElementById("calc-active-miners-range");
@@ -1388,7 +1878,19 @@ function bindEvents() {
     computeMinerRoi();
   });
 
-  ["calc-price-mode", "calc-voucher-price", "calc-flop-price", "calc-pv-tier", "calc-gpu-hourly", "calc-watchdog-hourly", "calc-gpu-count", "calc-share-mode", "calc-h100e-weight", "calc-pool-share", "calc-scoring-days"].forEach((id) => {
+  [
+    "calc-price-mode",
+    "calc-voucher-price",
+    "calc-flop-price",
+    "calc-pv-tier",
+    "calc-gpu-hourly",
+    "calc-watchdog-hourly",
+    "calc-gpu-count",
+    "calc-share-mode",
+    "calc-h100e-weight",
+    "calc-pool-share",
+    "calc-scoring-days",
+  ].forEach((id) => {
     const el = document.getElementById(id);
     if (!el) return;
     el.addEventListener(el.tagName === "SELECT" ? "change" : "input", computeMinerRoi);
@@ -1461,6 +1963,12 @@ function seedLiveCountsIntoCalculators() {
     if (agNum) agNum.value = Math.round(liveAgents);
     if (agRange) agRange.value = Math.min(200000, Math.max(1000, Math.round(liveAgents)));
   }
+
+  const refPrice = snap.protocol_economics?.epoch_price_per_gflop_flop;
+  if (refPrice && Number.isFinite(Number(refPrice))) {
+    const customEl = document.getElementById("vsim-price-custom");
+    if (customEl) customEl.value = Number(refPrice);
+  }
 }
 
 async function init() {
@@ -1468,7 +1976,6 @@ async function init() {
   bindEvents();
 
   try {
-    // Support both embedded snapshot (offline preview) and GitHub Pages fetch
     if (window.__FLOPPULSE_SNAPSHOT__) {
       state.snapshot = window.__FLOPPULSE_SNAPSHOT__;
     } else {
@@ -1479,9 +1986,11 @@ async function init() {
     seedLiveCountsIntoCalculators();
     applyLanguage();
     applyPreset();
+    computeDec9VoucherSim(true);
   } catch (err) {
-    document.getElementById("miners-tbody").innerHTML =
-      `<tr><td colspan="7" class="empty-state">Failed to load snapshot.json: ${escapeHtml(err.message)}</td></tr>`;
+    document.getElementById("miners-tbody").innerHTML = `<tr><td colspan="7" class="empty-state">Failed to load snapshot.json: ${escapeHtml(
+      err.message
+    )}</td></tr>`;
   }
 }
 

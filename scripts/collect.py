@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""FlopPulse periodic telemetry collector & cryptographic miner health prober.
+"""FlopPulse periodic telemetry collector, live /session/offer prober & health router.
 
-Pure Python 3 standard-library script designed to run every 5 minutes in
-GitHub Actions (or locally) to bypass browser CORS limits on miner endpoints
-and FLOPScan APIs. Outputs a deterministic-schema RFC 8259 JSON snapshot for
-the static FlopPulse GitHub Pages frontend.
+Pure Python 3 standard-library script designed to run in GitHub Actions (or locally)
+to bypass browser CORS limits on miner endpoints, FLOPScan APIs, and Substrate RPC.
+Outputs a deterministic-schema RFC 8259 JSON snapshot for the static FlopPulse
+GitHub Pages frontend and downstream P2 Agent routers.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ import re
 import secrets
 import shutil
 import ssl
+import statistics
 import sys
 import time
 import urllib.error
@@ -29,7 +30,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-USER_AGENT = "FlopPulse-Collector/0.2 (+https://github.com/flop-labs/network)"
+USER_AGENT = "FlopPulse-Collector/0.3 (+https://github.com/flop-labs/network)"
 TESTNET_GENESIS_HASH = (
     "918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800"
 )
@@ -37,6 +38,7 @@ RAW_FLOP_DECIMALS = 10**18
 FIXED_U128_SCALE = 10**18
 TESTNET_FLOP_PER_GN = 2e-8
 STARTER_SAFE_MAX_ESCROW_FLOP = 1.0
+DUST_ESCROW_FLOOR_FLOP = 0.05  # Protect against 1e-6 FLOP dust quotes in routing & starter-safe counts
 
 # Verified Substrate storage key: Twox128("TransactionPayment") + Twox128("NextFeeMultiplier")
 NEXT_FEE_MULTIPLIER_STORAGE_KEY = (
@@ -55,20 +57,52 @@ OFFICIAL_ENDPOINTS = {
     "gateway_models": "https://gateway.testnet.flop.network/v1/models",
     "faucet_limits": "https://faucet.flop.network/limits",
     "flopscan_stats": "https://testnet.flopscan.io/api/stats",
+    "flopscan_models": "https://testnet.flopscan.io/api/models",
     "public_broker": "https://broker.testnet.flop.network/v1/models",
 }
 
-# Verified G_n / token constants from FLOP Testnet model registry
+OFFICIAL_ENDPOINT_TIMEOUTS = {
+    "gateway_models": 10.0,
+    "faucet_limits": 10.0,
+    "flopscan_stats": 10.0,
+    "flopscan_models": 10.0,
+    "public_broker": 4.5,  # Avoid slow timeouts blocking snapshot collection
+}
+
+# Fallback G_n / token constants (dynamically overridden by live testnet.flopscan.io/api/models)
 MODEL_GN_PER_TOKEN: dict[str, int] = {
-    "qwen/qwen3-8b": 17,
-    "qwen/qwen3-14b": 30,
-    "qwen/qwen3-1.7b": 4,
-    "qwen/qwen3-4b": 9,
     "qwen/qwen3-32b-fp8": 66,
-    "qwen/qwen2.5-7b-instruct": 16,
+    "qwen/qwen3.8-27b": 52,
+    "nousresearch/arete-27b": 52,
+    "deepseek-ai/deepseek-v4.1-flash-1017": 33,
+    "qwen/qwen3-14b": 30,
     "qwen/qwen2.5-14b-instruct": 30,
+    "qwen/qwen3-8b": 17,
+    "qwen/qwen2.5-7b-instruct": 16,
     "qwen/qwen2.5-coder-7b-instruct": 16,
+    "qwen/qwen3-4b": 9,
     "qwen/qwen3-30b-a3b-fp8": 7,
+    "qwen/qwen3-30b-a3b-instruct-2507-fp8": 7,
+    "qwen/qwen3-coder-30b-a3b-instruct-fp8": 7,
+    "qwen/qwen3-1.7b": 4,
+}
+
+# Fallback min VRAM (GB) from FLOP Testnet model registry
+MODEL_MIN_VRAM_GB: dict[str, int] = {
+    "qwen/qwen3-32b-fp8": 32,
+    "qwen/qwen3.8-27b": 52,
+    "nousresearch/arete-27b": 51,
+    "deepseek-ai/deepseek-v4.1-flash-1017": 476,
+    "qwen/qwen3-14b": 28,
+    "qwen/qwen2.5-14b-instruct": 28,
+    "qwen/qwen3-8b": 16,
+    "qwen/qwen2.5-7b-instruct": 15,
+    "qwen/qwen2.5-coder-7b-instruct": 15,
+    "qwen/qwen3-4b": 8,
+    "qwen/qwen3-30b-a3b-fp8": 31,
+    "qwen/qwen3-30b-a3b-instruct-2507-fp8": 30,
+    "qwen/qwen3-coder-30b-a3b-instruct-fp8": 30,
+    "qwen/qwen3-1.7b": 4,
 }
 
 PRECISION_LABELS: dict[int, str] = {
@@ -81,7 +115,9 @@ PRECISION_LABELS: dict[int, str] = {
 
 HEX_RE = re.compile(r"^(?:0x)?[0-9a-fA-F]{64,}$")
 SS58_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{46,50}$")
-HOSTNAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
+HOSTNAME_RE = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
+)
 
 
 def utc_now_iso() -> str:
@@ -107,14 +143,81 @@ def _safe_float(value: Any) -> float | None:
 def _safe_int(value: Any) -> int | None:
     if value is None or isinstance(value, bool):
         return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        cleaned = value.strip().replace(",", "")
+        if not cleaned:
+            return None
+        try:
+            return int(cleaned)
+        except ValueError:
+            return None
     try:
         return int(value)
     except (TypeError, ValueError):
         return None
 
 
+def _normalize_model_slug(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip().lower()
+    return cleaned or None
+
+
+def is_moe_low_gn_model(
+    model_slug: str | None,
+    gn_per_token: int | None,
+    params_billion: float | None = None,
+) -> bool:
+    """Detect MoE models whose headline parameter count masks low active G_n/token."""
+    if not model_slug or gn_per_token is None or gn_per_token > 10:
+        return False
+    slug = model_slug.lower()
+    if "-a3b" in slug or "moe" in slug:
+        return True
+    return params_billion is not None and params_billion >= 20
+
+
+def recommended_safe_max_tokens(
+    model_slug: str | None,
+    gn_per_token: int | None = None,
+) -> int:
+    """Calibrated single-turn completion cap safe under the 60s FLOP turn timeout."""
+    slug = (model_slug or "").lower()
+    gn = gn_per_token if gn_per_token is not None else MODEL_GN_PER_TOKEN.get(slug)
+    if (gn is not None and gn >= 50) or "32b" in slug or "27b" in slug:
+        return 256
+    return 384
+
+
+def parse_atoms_to_flop(raw_value: Any) -> float | None:
+    """Parse an explicit integer planck/atom quantity (1e18 scale) without float guesswork."""
+    if raw_value is None or isinstance(raw_value, bool):
+        return None
+    if isinstance(raw_value, int):
+        atoms = raw_value
+    elif isinstance(raw_value, str):
+        cleaned = raw_value.strip().replace(",", "")
+        if not cleaned.isdigit():
+            return None
+        atoms = int(cleaned)
+    else:
+        return None
+    if atoms <= 0:
+        return None
+    return round(atoms / RAW_FLOP_DECIMALS, 6)
+
+
 def parse_escrow_to_flop(raw_value: Any, *, already_flop: bool = False) -> float | None:
     """Convert either human FLOP string/number or 18-decimal raw plancks to FLOP."""
+    if raw_value is None or isinstance(raw_value, bool):
+        return None
+    if not already_flop and isinstance(raw_value, str):
+        cleaned = raw_value.strip().replace(",", "")
+        if cleaned.isdigit() and len(cleaned) >= 10:
+            return round(int(cleaned) / RAW_FLOP_DECIMALS, 6)
     num = _safe_float(raw_value)
     if num is None or num < 0:
         return None
@@ -253,14 +356,79 @@ def http_json_request(
         }
 
 
-def parse_gateway_models(payload: Any) -> tuple[list[dict[str, Any]], dict[str, str]]:
+def parse_flopscan_models(
+    payload: Any,
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]], float]:
+    """Parse authoritative on-chain model metadata from testnet.flopscan.io/api/models."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("models"), list):
+        return {}, {}, TESTNET_FLOP_PER_GN
+
+    by_slug: dict[str, dict[str, Any]] = {}
+    by_hash: dict[str, dict[str, Any]] = {}
+    prices: list[float] = []
+
+    for item in payload["models"]:
+        if not isinstance(item, dict):
+            continue
+        meta = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
+        display_name = str(meta.get("name") or "").strip()
+        slug = _normalize_model_slug(display_name)
+        mhash = _clean_hex(item.get("modelHash"))
+        gn = _safe_int(meta.get("gflopsPerToken"))
+        min_vram = _safe_int(meta.get("minVramGb"))
+        params_b = _safe_float(meta.get("paramsBillion"))
+        precs = meta.get("supportedPrecisions")
+        prec = str(precs[0]).strip() if isinstance(precs, list) and precs else "BF16"
+
+        raw_price = _safe_int(item.get("epochPricePerGflop"))
+        price_flop = (
+            raw_price / RAW_FLOP_DECIMALS
+            if raw_price is not None and raw_price > 0
+            else TESTNET_FLOP_PER_GN
+        )
+        if price_flop > 0:
+            prices.append(price_flop)
+
+        entry = {
+            "id": slug,
+            "display_name": display_name or slug,
+            "model_hash": f"0x{mhash}" if mhash else None,
+            "gn_per_token": gn,
+            "min_vram_gb": min_vram,
+            "params_billion": params_b,
+            "precision": prec,
+            "epoch_price_per_gflop_flop": price_flop,
+            "is_moe_low_gn": is_moe_low_gn_model(slug, gn, params_b),
+            "recommended_max_tokens": recommended_safe_max_tokens(slug, gn),
+        }
+        if slug:
+            by_slug[slug] = entry
+        if mhash:
+            by_hash[mhash] = entry
+
+    ref_price = statistics.median(prices) if prices else TESTNET_FLOP_PER_GN
+    return by_slug, by_hash, ref_price
+
+
+def parse_gateway_models(
+    payload: Any,
+    *,
+    registry_by_slug: dict[str, dict[str, Any]] | None = None,
+    registry_by_hash: dict[str, dict[str, Any]] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
     """Parse gateway /v1/models into crowding stats and model_hash -> slug lookup."""
     if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
         return [], {}
 
+    reg_slug = registry_by_slug or {}
+    reg_hash = registry_by_hash or {}
     raw_rows: list[dict[str, Any]] = []
     hash_to_slug: dict[str, str] = {}
     total_quotes = 0
+
+    for mhash, rentry in reg_hash.items():
+        if rentry.get("id"):
+            hash_to_slug[mhash] = rentry["id"]
 
     for item in payload["data"]:
         if not isinstance(item, dict):
@@ -268,6 +436,7 @@ def parse_gateway_models(payload: Any) -> tuple[list[dict[str, Any]], dict[str, 
         slug = str(item.get("id") or "").strip()
         if not slug:
             continue
+        slug_key = slug.lower()
         xflop = item.get("x-flop") if isinstance(item.get("x-flop"), dict) else {}
         price_sources = xflop.get("price_sources")
         miner_count = len(price_sources) if isinstance(price_sources, list) else 0
@@ -277,28 +446,43 @@ def parse_gateway_models(payload: Any) -> tuple[list[dict[str, Any]], dict[str, 
         if model_hash:
             hash_to_slug[model_hash] = slug
 
-        gn_per_tok = MODEL_GN_PER_TOKEN.get(slug)
-        flop_per_1m = round(gn_per_tok * TESTNET_FLOP_PER_GN * 1_000_000, 4) if gn_per_tok else None
+        reg = reg_slug.get(slug_key) or (reg_hash.get(model_hash) if model_hash else None) or {}
+        gn_per_tok = reg.get("gn_per_token")
+        if gn_per_tok is None:
+            gn_per_tok = MODEL_GN_PER_TOKEN.get(slug_key)
+
+        price_per_gn = _safe_float(reg.get("epoch_price_per_gflop_flop")) or TESTNET_FLOP_PER_GN
+        flop_per_1m = round(gn_per_tok * price_per_gn * 1_000_000, 4) if gn_per_tok else None
         cap_tpm = _safe_int(xflop.get("capacity_tpm")) or 0
         precision = str(
             xflop.get("registry_precision")
             or PRECISION_LABELS.get(_safe_int(xflop.get("precision")) or -1, "")
+            or reg.get("precision")
             or ""
         )
+        min_vram_gb = reg.get("min_vram_gb")
+        if min_vram_gb is None:
+            min_vram_gb = MODEL_MIN_VRAM_GB.get(slug_key)
+        params_b = reg.get("params_billion")
+        is_moe = is_moe_low_gn_model(slug_key, gn_per_tok, params_b)
 
         raw_rows.append(
             {
                 "id": slug,
-                "name": str(item.get("name") or slug),
-                "registry_model": str(xflop.get("registry_model") or slug),
-                "model_hash": f"0x{model_hash}" if model_hash else None,
+                "name": str(item.get("name") or reg.get("display_name") or slug),
+                "registry_model": str(xflop.get("registry_model") or reg.get("display_name") or slug),
+                "model_hash": f"0x{model_hash}" if model_hash else reg.get("model_hash"),
                 "precision": precision or "BF16",
                 "quantization": str(xflop.get("quantization") or "").lower() or None,
                 "context_length": _safe_int(item.get("context_length")),
                 "miners": miner_count,
                 "capacity_tpm": cap_tpm,
                 "gn_per_token": gn_per_tok,
+                "min_vram_gb": min_vram_gb,
+                "epoch_price_per_gflop_flop": price_per_gn,
                 "flop_per_1m_tokens": flop_per_1m,
+                "is_moe_low_gn": is_moe,
+                "recommended_max_tokens": recommended_safe_max_tokens(slug_key, gn_per_tok),
             }
         )
 
@@ -522,12 +706,7 @@ def ingest_directory_records(
     payload: Any,
     hash_to_slug: dict[str, str],
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
-    """Normalize records from heterogeneous community directory schemas.
-
-    Returns:
-      - list of normalized miner endpoint records
-      - dict of on-chain settlement stats keyed by SS58 miner address (from trackingport)
-    """
+    """Normalize records from heterogeneous community directory schemas."""
     kind = directory.get("kind", "miners_api")
     source_id = str(directory.get("id") or "community")
     operator_default = str(directory.get("operator") or source_id)
@@ -769,7 +948,9 @@ def probe_miner_info_proof(
         "registry_model": str(mid.get("registry_model") or "").strip() or None,
         "precision": PRECISION_LABELS.get(prec_code, None) if prec_code is not None else None,
         "image_version": str(img.get("version") or "").strip() or None,
-        "error": None if verified else (
+        "error": None
+        if verified
+        else (
             "genesis_mismatch"
             if not genesis_match
             else ("not_ready" if not ready else "missing_signature")
@@ -777,49 +958,194 @@ def probe_miner_info_proof(
     }
 
 
+def probe_miner_offer(
+    endpoint: str,
+    *,
+    timeout: float = 4.5,
+    dust_floor_flop: float = DUST_ESCROW_FLOOR_FLOP,
+) -> dict[str, Any]:
+    """Actively probe POST /session/offer for live minEscrow, capacity, and duration limits."""
+    url = f"{endpoint}/session/offer"
+    res = http_json_request(url, method="POST", payload={}, timeout=timeout)
+
+    if not res["ok"] or not isinstance(res["data"], dict):
+        err_text = str(res.get("error") or "offer_unavailable")
+        no_cap = res.get("http_status") in {429, 503} or "capacity" in err_text.lower()
+        return {
+            "probed": True,
+            "status": "no_capacity" if no_cap else "unavailable",
+            "available": False,
+            "no_capacity": no_cap,
+            "dust_quote": False,
+            "http_status": res["http_status"],
+            "latency_ms": res["latency_ms"],
+            "miner": None,
+            "min_escrow_flop": None,
+            "max_duration_seconds": None,
+            "max_turns": None,
+            "expiry_block": None,
+            "signature_present": False,
+            "error": err_text[:180],
+        }
+
+    data = res["data"]
+    if data.get("error"):
+        err_text = str(data.get("error"))
+        no_cap = "capacity" in err_text.lower()
+        return {
+            "probed": True,
+            "status": "no_capacity" if no_cap else "unavailable",
+            "available": False,
+            "no_capacity": no_cap,
+            "dust_quote": False,
+            "http_status": res["http_status"],
+            "latency_ms": res["latency_ms"],
+            "miner": None,
+            "min_escrow_flop": None,
+            "max_duration_seconds": None,
+            "max_turns": None,
+            "expiry_block": None,
+            "signature_present": False,
+            "error": err_text[:180],
+        }
+
+    offer = data.get("offer") if isinstance(data.get("offer"), dict) else data
+    sig = str(
+        data.get("minerSignature")
+        or data.get("signature")
+        or offer.get("signature")
+        or ""
+    ).strip()
+    sig_present = len(sig) >= 32
+
+    min_escrow = parse_atoms_to_flop(offer.get("minEscrow"))
+    if min_escrow is None:
+        min_escrow = parse_escrow_to_flop(
+            offer.get("min_escrow_flop") or offer.get("min_escrow") or offer.get("minEscrow"),
+            already_flop=False,
+        )
+    max_dur = _safe_int(offer.get("maxDuration") or offer.get("max_duration"))
+    max_turns = _safe_int(offer.get("maxTurns") or offer.get("max_turns"))
+    expiry = _safe_int(offer.get("expiry") or offer.get("expiryBlock") or offer.get("expiry_block"))
+    raw_miner = str(offer.get("miner") or offer.get("miner_address") or "").strip()
+    miner_ss58 = raw_miner if SS58_RE.match(raw_miner) else None
+
+    if min_escrow is None or min_escrow <= 0 or not sig_present:
+        return {
+            "probed": True,
+            "status": "unavailable",
+            "available": False,
+            "no_capacity": False,
+            "dust_quote": False,
+            "http_status": res["http_status"],
+            "latency_ms": res["latency_ms"],
+            "miner": miner_ss58,
+            "min_escrow_flop": min_escrow,
+            "max_duration_seconds": max_dur if max_dur and max_dur > 0 else None,
+            "max_turns": max_turns if max_turns and max_turns > 0 else None,
+            "expiry_block": expiry if expiry and expiry > 0 else None,
+            "signature_present": sig_present,
+            "error": "incomplete_offer_quote",
+        }
+
+    is_dust = min_escrow < dust_floor_flop
+    return {
+        "probed": True,
+        "status": "dust_quote" if is_dust else "available",
+        "available": not is_dust,
+        "no_capacity": False,
+        "dust_quote": is_dust,
+        "http_status": res["http_status"],
+        "latency_ms": res["latency_ms"],
+        "miner": miner_ss58,
+        "min_escrow_flop": min_escrow,
+        "max_duration_seconds": max_dur if max_dur and max_dur > 0 else None,
+        "max_turns": max_turns if max_turns and max_turns > 0 else None,
+        "expiry_block": expiry if expiry and expiry > 0 else None,
+        "signature_present": sig_present,
+        "error": "dust_escrow_below_floor" if is_dust else None,
+    }
+
+
 def compute_health_score(miner: dict[str, Any]) -> int:
-    """Compute a 0–100 routing health score combining live proof & 24h on-chain telemetry."""
+    """Compute a 0–100 routing health score combining live proof, live offer, 24h done rate, and G_n/FLOP."""
     probe = miner.get("probe") or {}
     if not probe.get("verified"):
         return 0
 
-    score = 45.0
+    score = 35.0
     lat = _safe_float(probe.get("latency_ms"))
     if lat is not None:
         if lat <= 250:
-            score += 15.0
-        elif lat <= 600:
             score += 12.0
+        elif lat <= 600:
+            score += 9.0
         elif lat <= 1200:
-            score += 8.0
+            score += 6.0
         elif lat <= 2500:
-            score += 4.0
+            score += 3.0
 
     onchain = miner.get("onchain") or {}
+    dr = _safe_float(onchain.get("done_rate_24h"))
     sr = _safe_float(onchain.get("success_rate_24h"))
     settled = _safe_int(onchain.get("settled_24h")) or 0
-    if sr is not None:
-        score += max(0.0, min(1.0, sr)) * 20.0
+
+    if dr is not None and sr is not None:
+        reliability = 0.65 * max(0.0, min(1.0, dr)) + 0.35 * max(0.0, min(1.0, sr))
+        score += reliability * 25.0
+    elif dr is not None:
+        score += max(0.0, min(1.0, dr)) * 25.0
+    elif sr is not None:
+        score += max(0.0, min(1.0, sr)) * 22.0
+
     if settled > 0:
-        score += min(10.0, math.log10(1.0 + settled) * 4.0)
+        score += min(8.0, math.log10(1.0 + settled) * 3.2)
+
+    offer_probe = miner.get("offer_probe") if isinstance(miner.get("offer_probe"), dict) else {}
+    offer_status = offer_probe.get("status")
+    if offer_status == "available":
+        score += 12.0
+    elif offer_status == "no_capacity":
+        score -= 8.0
+    elif offer_status == "dust_quote" or miner.get("dust_quote_warning"):
+        score -= 10.0
+    elif miner.get("has_active_offer"):
+        score += 6.0
+
+    gn_per_flop = _safe_float(miner.get("gn_per_flop_index"))
+    if gn_per_flop is not None and not miner.get("dust_quote_warning"):
+        if gn_per_flop >= 50.0:
+            score += 8.0
+        elif gn_per_flop >= 25.0:
+            score += 6.0
+        elif gn_per_flop >= 12.0:
+            score += 3.0
 
     min_escrow = _safe_float(miner.get("min_escrow_flop"))
-    if min_escrow is not None and min_escrow <= STARTER_SAFE_MAX_ESCROW_FLOP:
-        score += 6.0
-    if miner.get("has_active_offer"):
+    if (
+        min_escrow is not None
+        and DUST_ESCROW_FLOOR_FLOP <= min_escrow <= STARTER_SAFE_MAX_ESCROW_FLOP
+        and not miner.get("dust_quote_warning")
+    ):
         score += 4.0
 
     return max(0, min(100, round(score)))
 
 
 def build_cli_command(miner: dict[str, Any], *, starter: bool = False) -> str | None:
-    """Construct verified `flop` CLI 0.11.0 direct-session command (runtime 1014047)."""
+    """Construct verified `flop` CLI 0.12.0 direct-session command (runtime 1014047)."""
     addr = miner.get("miner")
     ep = miner.get("endpoint")
     model = miner.get("model")
     if not addr or not ep or not model:
         return None
     min_escrow = _safe_float(miner.get("min_escrow_flop"))
+    is_dust = bool(miner.get("dust_quote_warning")) or (
+        min_escrow is not None and min_escrow < DUST_ESCROW_FLOOR_FLOP
+    )
+    if is_dust:
+        min_escrow = None
+
     if starter:
         if min_escrow is None:
             max_flop = 0.9
@@ -828,7 +1154,7 @@ def build_cli_command(miner: dict[str, Any], *, starter: bool = False) -> str | 
         else:
             max_flop = min_escrow
     else:
-        max_flop = max(0.2, min_escrow) if min_escrow is not None else 0.9
+        max_flop = max(DUST_ESCROW_FLOOR_FLOP, min_escrow) if min_escrow is not None else 0.9
     max_flop_str = f"{max_flop:.2f}".rstrip("0").rstrip(".")
 
     has_offer = bool(miner.get("has_active_offer"))
@@ -842,6 +1168,9 @@ def build_cli_command(miner: dict[str, Any], *, starter: bool = False) -> str | 
     else:
         max_duration = 1200
 
+    rec_tokens = _safe_int(miner.get("recommended_max_tokens")) or recommended_safe_max_tokens(
+        model, _safe_int(miner.get("gn_per_token"))
+    )
     wallet_flag = " --new-wallet" if starter else ""
     return (
         f"flop --network testnet session run{wallet_flag} "
@@ -849,6 +1178,7 @@ def build_cli_command(miner: dict[str, Any], *, starter: bool = False) -> str | 
         f"--endpoint {ep} "
         f"--model {model} "
         f"--max-flop {max_flop_str} "
+        f"--max-tokens {rec_tokens} "
         f"--max-duration {max_duration} "
         f"--via {via_mode} "
         f'--prompt "Summarize Proof of Inference in two concise sentences."'
@@ -933,8 +1263,8 @@ def build_roi_model_constants() -> dict[str, Any]:
                 "gpu_count": 1,
                 "h100e_weight": 0.15,
                 "testnet_supported": True,
-                "note_zh": "@mycndota 12/6 实战基准：$4.08/天（较 A6000 降本 69%），16GB VRAM 可跑 qwen3-1.7b；冷启动仍受自动赞助满额与 1014047 浮存约束",
-                "note_en": "@mycndota Dec 6 field benchmark: $4.08/day (-69% cash burn vs A6000) running qwen3-1.7b on 16GB VRAM; cold-start still faces sponsor cap & 1014047 float",
+                "note_zh": "@mycndota 12/6 基准：$4.08/天；但 12/9 新规按 G_n 计分后 1.7B 仅 4 G_n/tok，且面临私密 32B 算力集中与追溯重算不确定性",
+                "note_en": "@mycndota Dec 6 benchmark: $4.08/day; note Dec 9 G_n rule gives 1.7B only 4 G_n/tok amid concentrated 32B clusters & retroactive uncertainty",
             },
             {
                 "id": "owned_idle_4090",
@@ -945,8 +1275,8 @@ def build_roi_model_constants() -> dict[str, Any]:
                 "gpu_count": 1,
                 "h100e_weight": 0.35,
                 "testnet_supported": True,
-                "note_zh": "350W @ $0.12/kWh = $1.008/天；12/6 实证 qwen3-1.7b 可下探至 >=16GB NVIDIA Linux",
-                "note_en": "350W @ $0.12/kWh = $1.008/day; Dec 6 benchmark confirms qwen3-1.7b runs on >=16GB NVIDIA Linux",
+                "note_zh": "350W @ $0.12/kWh = $1.008/天；12/9 新规下 14B 需 >=28GB VRAM（32B-FP8 需 >=32GB），需综合评估 2h 审计罚没风险",
+                "note_en": "350W @ $0.12/kWh = $1.008/day; under Dec 9 rules 14B requires >=28GB VRAM (32B-FP8 >=32GB); weigh 2h audit slashing risk",
             },
             {
                 "id": "spheron_a6000_live_gn",
@@ -957,8 +1287,8 @@ def build_roi_model_constants() -> dict[str, Any]:
                 "gpu_count": 1,
                 "h100e_weight": 0.15,
                 "testnet_supported": True,
-                "note_zh": "gpus.flop.finance 实测 a6000 gn_weight=0.15；云卡须满足 >=1.5x 安全边际",
-                "note_en": "gpus.flop.finance lists a6000 gn_weight=0.15; wait for >=1.5x margin",
+                "note_zh": "Ampere A6000 非原生 FP8（跑 32B-FP8 仅约 7 tok/s 易撞 60s 轮次超时）；云卡须严格守住 >=1.5x 安全边际",
+                "note_en": "Ampere A6000 lacks native FP8 (~7 tok/s on 32B-FP8, risking 60s turn timeouts); require >=1.5x margin before renting",
             },
             {
                 "id": "spheron_a6000_proxy",
@@ -1015,24 +1345,40 @@ def build_roi_model_constants() -> dict[str, Any]:
 def select_probe_targets(
     candidates: list[dict[str, Any]],
     max_probes: int,
+    *,
+    registry_by_slug: dict[str, dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Prioritize diverse, high-value endpoints when capping probe count."""
+    """Prioritize high-G_n, actively settling, and offer-bearing endpoints when capping probe count."""
+    reg = registry_by_slug or {}
 
-    def priority_key(c: dict[str, Any]) -> tuple[int, int, int, int, str]:
-        is_niche = 0 if c.get("model") in {
-            "qwen/qwen3-30b-a3b-fp8",
-            "qwen/qwen2.5-coder-7b-instruct",
-            "qwen/qwen2.5-14b-instruct",
-            "qwen/qwen3-1.7b",
-        } else 1
-        starter = 0 if (
-            c.get("min_escrow_flop") is not None
-            and c["min_escrow_flop"] <= STARTER_SAFE_MAX_ESCROW_FLOP
-        ) else 1
-        has_offer = 0 if c.get("has_active_offer") else 1
+    def _model_tier(model_slug: str | None) -> int:
+        slug = _normalize_model_slug(model_slug)
+        if not slug:
+            return 2
+        gn = (reg.get(slug) or {}).get("gn_per_token")
+        if gn is None:
+            gn = MODEL_GN_PER_TOKEN.get(slug)
+        if gn is not None and gn >= 30:
+            return 0  # High-G_n tier: 32B-FP8 (66), 27B (52), DeepSeek (33), 14B (30)
+        if gn is not None and gn >= 15:
+            return 1  # Mid tier: 8B / 7B
+        return 2  # Low G_n / MoE (<= 9) or unknown
+
+    def priority_key(c: dict[str, Any]) -> tuple[int, int, int, int, int, str]:
+        tier = _model_tier(c.get("model"))
         onchain = c.get("onchain") or {}
-        settled = -(onchain.get("settled_24h") or 0)
-        return (is_niche, starter, has_offer, settled, c["endpoint"])
+        settled = _safe_int(onchain.get("settled_24h")) or 0
+        has_settled = 0 if settled > 0 else 1
+        starter = (
+            0
+            if (
+                c.get("min_escrow_flop") is not None
+                and DUST_ESCROW_FLOOR_FLOP <= c["min_escrow_flop"] <= STARTER_SAFE_MAX_ESCROW_FLOP
+            )
+            else 1
+        )
+        has_offer = 0 if c.get("has_active_offer") else 1
+        return (tier, has_settled, starter, has_offer, -settled, c["endpoint"])
 
     ordered = sorted(candidates, key=priority_key)
     return ordered[:max_probes]
@@ -1041,12 +1387,14 @@ def select_probe_targets(
 def collect_snapshot(
     seed_path: Path,
     *,
-    max_probes: int = 150,
-    probe_workers: int = 20,
-    probe_timeout: float = 5.5,
+    max_probes: int = 260,
+    probe_workers: int = 28,
+    probe_timeout: float = 5.0,
+    offer_timeout: float = 4.5,
     skip_probes: bool = False,
+    skip_offer_probes: bool = False,
 ) -> dict[str, Any]:
-    """Run the full FlopPulse collection & cryptographic verification pipeline."""
+    """Run the full FlopPulse collection, cryptographic info-proof, and live /session/offer pipeline."""
     seed_cfg = json.loads(seed_path.read_text(encoding="utf-8"))
     genesis_hash = _clean_hex(seed_cfg.get("testnet_genesis_hash") or TESTNET_GENESIS_HASH)
     directories = seed_cfg.get("directories", [])
@@ -1055,15 +1403,21 @@ def collect_snapshot(
     source_health: dict[str, dict[str, Any]] = {}
 
     # 1. Fetch official endpoints, RPC nextFeeMultiplier, & community directories concurrently
-    fetch_jobs: dict[str, str] = dict(OFFICIAL_ENDPOINTS)
+    fetch_jobs: dict[str, tuple[str, float]] = {
+        key: (url, OFFICIAL_ENDPOINT_TIMEOUTS.get(key, 10.0))
+        for key, url in OFFICIAL_ENDPOINTS.items()
+    }
     for d in directories:
-        fetch_jobs[f"dir:{d['id']}"] = d["url"]
+        dir_timeout = _safe_float(d.get("timeout_seconds")) or (
+            4.5 if d.get("id") == "flopmesh" else 9.0
+        )
+        fetch_jobs[f"dir:{d['id']}"] = (d["url"], dir_timeout)
 
     raw_results: dict[str, dict[str, Any]] = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=14) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as pool:
         future_map = {
-            pool.submit(http_json_request, url, timeout=10.0): key
-            for key, url in fetch_jobs.items()
+            pool.submit(http_json_request, url, timeout=t): key
+            for key, (url, t) in fetch_jobs.items()
         }
         rpc_fut = pool.submit(fetch_next_fee_multiplier_rpc, TESTNET_RPC_URL, timeout=10.0)
         future_map[rpc_fut] = "rpc:next_fee_multiplier"
@@ -1071,10 +1425,32 @@ def collect_snapshot(
             key = future_map[fut]
             raw_results[key] = fut.result()
 
-    # 2. Parse official endpoints & gas radar
+    # 2. Parse official endpoints (including authoritative flopscan /api/models) & gas radar
+    fm_res = raw_results["flopscan_models"]
+    registry_by_slug, registry_by_hash, ref_price_per_gn = (
+        parse_flopscan_models(fm_res["data"])
+        if fm_res["ok"]
+        else ({}, {}, TESTNET_FLOP_PER_GN)
+    )
+    source_health["flopscan_models"] = {
+        "url": OFFICIAL_ENDPOINTS["flopscan_models"],
+        "status": "ok" if fm_res["ok"] and registry_by_slug else "degraded",
+        "http_status": fm_res["http_status"],
+        "latency_ms": fm_res["latency_ms"],
+        "acao": fm_res["acao"],
+        "item_count": len(registry_by_slug),
+        "error": fm_res["error"],
+    }
+
     gw_res = raw_results["gateway_models"]
     models, hash_to_slug = (
-        parse_gateway_models(gw_res["data"]) if gw_res["ok"] else ([], {})
+        parse_gateway_models(
+            gw_res["data"],
+            registry_by_slug=registry_by_slug,
+            registry_by_hash=registry_by_hash,
+        )
+        if gw_res["ok"]
+        else ([], {h: r["id"] for h, r in registry_by_hash.items() if r.get("id")})
     )
     source_health["gateway_models"] = {
         "url": OFFICIAL_ENDPOINTS["gateway_models"],
@@ -1149,9 +1525,7 @@ def collect_snapshot(
     for d in directories:
         res = raw_results[f"dir:{d['id']}"]
         recs, addr_stats = (
-            ingest_directory_records(d, res["data"], hash_to_slug)
-            if res["ok"]
-            else ([], {})
+            ingest_directory_records(d, res["data"], hash_to_slug) if res["ok"] else ([], {})
         )
         all_records.extend(recs)
         onchain_by_addr.update(addr_stats)
@@ -1195,7 +1569,11 @@ def collect_snapshot(
 
     # 4. Actively probe endpoints with POST /session/info-proof
     if not skip_probes and merged_miners:
-        targets = select_probe_targets(merged_miners, max_probes=max_probes)
+        targets = select_probe_targets(
+            merged_miners,
+            max_probes=max_probes,
+            registry_by_slug=registry_by_slug,
+        )
         target_eps = {t["endpoint"] for t in targets}
         probe_results: dict[str, dict[str, Any]] = {}
         with concurrent.futures.ThreadPoolExecutor(max_workers=probe_workers) as pool:
@@ -1247,14 +1625,89 @@ def collect_snapshot(
                 "error": "probes_skipped",
             }
 
-    # 5. Score, classify starter-safety (<= 1.0 FLOP), attach verified CLI commands, and sort
+    # 4b. Actively probe verified miners via POST /session/offer to illuminate unlisted escrows & capacity
+    verified_miners = [m for m in merged_miners if m["probe"].get("verified")]
+    if not skip_probes and not skip_offer_probes and verified_miners:
+        offer_results: dict[str, dict[str, Any]] = {}
+        with concurrent.futures.ThreadPoolExecutor(max_workers=probe_workers) as pool:
+            ofut_map = {
+                pool.submit(
+                    probe_miner_offer,
+                    m["endpoint"],
+                    timeout=offer_timeout,
+                    dust_floor_flop=DUST_ESCROW_FLOOR_FLOP,
+                ): m["endpoint"]
+                for m in verified_miners
+            }
+            for fut in concurrent.futures.as_completed(ofut_map):
+                ep = ofut_map[fut]
+                offer_results[ep] = fut.result()
+
+        for m in merged_miners:
+            ep = m["endpoint"]
+            if ep not in offer_results:
+                m["offer_probe"] = None
+                m["offer_source"] = "directory" if m.get("has_active_offer") else None
+                continue
+            op = offer_results[ep]
+            m["offer_probe"] = op
+            if op["status"] == "available":
+                m["min_escrow_flop"] = op["min_escrow_flop"]
+                if op.get("max_duration_seconds"):
+                    m["max_duration_seconds"] = op["max_duration_seconds"]
+                if op.get("max_turns"):
+                    m["max_turns"] = op["max_turns"]
+                if not m.get("miner") and op.get("miner"):
+                    m["miner"] = op["miner"]
+                m["has_active_offer"] = True
+                m["offer_source"] = "live_probe"
+                m["dust_quote_warning"] = False
+            elif op["status"] == "dust_quote":
+                m["min_escrow_flop"] = op["min_escrow_flop"]
+                if not m.get("miner") and op.get("miner"):
+                    m["miner"] = op["miner"]
+                m["has_active_offer"] = False
+                m["offer_source"] = "live_probe_dust"
+                m["dust_quote_warning"] = True
+            elif op["status"] == "no_capacity":
+                m["has_active_offer"] = False
+                m["offer_source"] = "live_probe_full"
+            else:
+                m["offer_source"] = "directory" if m.get("has_active_offer") else None
+    else:
+        for m in merged_miners:
+            m["offer_probe"] = None
+            m["offer_source"] = "directory" if m.get("has_active_offer") else None
+
+    # 5. Enrich G_n metrics, starter-safety (0.05..1.0 FLOP), health score, and verified CLI 0.12.0 commands
     for m in merged_miners:
+        slug_key = _normalize_model_slug(m.get("model"))
+        reg = registry_by_slug.get(slug_key or "") or {}
+        gn = reg.get("gn_per_token")
+        if gn is None and slug_key:
+            gn = MODEL_GN_PER_TOKEN.get(slug_key)
+        m["gn_per_token"] = gn
+        m["recommended_max_tokens"] = recommended_safe_max_tokens(slug_key, gn)
+        m["is_moe_low_gn"] = is_moe_low_gn_model(slug_key, gn, reg.get("params_billion"))
+
         escrow = _safe_float(m.get("min_escrow_flop"))
-        m["starter_safe"] = (
-            True
-            if (escrow is not None and escrow <= STARTER_SAFE_MAX_ESCROW_FLOP)
-            else (False if escrow is not None else None)
+        is_dust = bool(m.get("dust_quote_warning")) or (
+            escrow is not None and 0 < escrow < DUST_ESCROW_FLOOR_FLOP
         )
+        m["dust_quote_warning"] = is_dust
+        if is_dust:
+            m["starter_safe"] = False
+            m["gn_per_flop_index"] = None
+        else:
+            m["starter_safe"] = (
+                True
+                if (escrow is not None and DUST_ESCROW_FLOOR_FLOP <= escrow <= STARTER_SAFE_MAX_ESCROW_FLOP)
+                else (False if escrow is not None else None)
+            )
+            m["gn_per_flop_index"] = (
+                round(gn / escrow, 2) if (gn is not None and escrow is not None and escrow >= DUST_ESCROW_FLOOR_FLOP) else None
+            )
+
         m["health_score"] = compute_health_score(m)
         m["cli_command"] = build_cli_command(m, starter=False)
         m["cli_starter_command"] = build_cli_command(m, starter=True)
@@ -1276,25 +1729,103 @@ def collect_snapshot(
     active_offer_ready_count = sum(
         1 for m in merged_miners if m["probe"].get("verified") and m.get("has_active_offer")
     )
+    live_offer_avail = sum(
+        1
+        for m in merged_miners
+        if isinstance(m.get("offer_probe"), dict) and m["offer_probe"].get("status") == "available"
+    )
+    live_offer_full = sum(
+        1
+        for m in merged_miners
+        if isinstance(m.get("offer_probe"), dict) and m["offer_probe"].get("status") == "no_capacity"
+    )
+    live_offer_dust = sum(
+        1
+        for m in merged_miners
+        if isinstance(m.get("offer_probe"), dict) and m["offer_probe"].get("status") == "dust_quote"
+    )
+    escrow_known_verified = sum(
+        1
+        for m in merged_miners
+        if m["probe"].get("verified") and m.get("min_escrow_flop") is not None
+    )
+
     total_gateway_quotes = sum(row["miners"] for row in models)
     niche_models = [row["id"] for row in models if row["crowding_tier"] == "underserved_niche"]
 
-    # Model-level verified miner counts
+    # Model-level verified direct miner & live offer pricing rollups
     verified_by_model: dict[str, int] = {}
+    offer_avail_by_model: dict[str, int] = {}
+    min_escrow_by_model: dict[str, float] = {}
     for m in merged_miners:
-        if m["probe"].get("verified") and m.get("model"):
-            verified_by_model[m["model"]] = verified_by_model.get(m["model"], 0) + 1
+        if not m["probe"].get("verified") or not m.get("model"):
+            continue
+        mod = m["model"]
+        verified_by_model[mod] = verified_by_model.get(mod, 0) + 1
+        op = m.get("offer_probe") if isinstance(m.get("offer_probe"), dict) else {}
+        if op.get("status") == "available" or m.get("has_active_offer"):
+            offer_avail_by_model[mod] = offer_avail_by_model.get(mod, 0) + 1
+        esc = _safe_float(m.get("min_escrow_flop"))
+        if (
+            esc is not None
+            and esc >= DUST_ESCROW_FLOOR_FLOP
+            and not m.get("dust_quote_warning")
+            and (mod not in min_escrow_by_model or esc < min_escrow_by_model[mod])
+        ):
+            min_escrow_by_model[mod] = esc
+
     for row in models:
         row["verified_direct_miners"] = verified_by_model.get(row["id"], 0)
+        row["offer_available_miners"] = offer_avail_by_model.get(row["id"], 0)
+        row["min_live_escrow_flop"] = min_escrow_by_model.get(row["id"])
+
+    # Build authoritative registry catalog for frontend Dec 9 compute/escrow voucher simulator
+    catalog_by_slug: dict[str, dict[str, Any]] = {}
+    for slug_key, rentry in registry_by_slug.items():
+        catalog_by_slug[slug_key] = {
+            "id": slug_key,
+            "name": rentry.get("display_name") or slug_key,
+            "gn_per_token": rentry.get("gn_per_token"),
+            "min_vram_gb": rentry.get("min_vram_gb"),
+            "epoch_price_per_gflop_flop": rentry.get("epoch_price_per_gflop_flop"),
+            "is_moe_low_gn": rentry.get("is_moe_low_gn", False),
+            "recommended_max_tokens": rentry.get("recommended_max_tokens", 384),
+        }
+    for row in models:
+        sk = row["id"].lower()
+        if sk not in catalog_by_slug:
+            catalog_by_slug[sk] = {
+                "id": row["id"],
+                "name": row.get("name") or row["id"],
+                "gn_per_token": row.get("gn_per_token"),
+                "min_vram_gb": row.get("min_vram_gb"),
+                "epoch_price_per_gflop_flop": row.get("epoch_price_per_gflop_flop") or ref_price_per_gn,
+                "is_moe_low_gn": row.get("is_moe_low_gn", False),
+                "recommended_max_tokens": row.get("recommended_max_tokens", 384),
+            }
+    registry_catalog = sorted(
+        [v for v in catalog_by_slug.values() if v.get("gn_per_token")],
+        key=lambda x: (-(x["gn_per_token"] or 0), x["id"]),
+    )
 
     return {
         "schema_version": "1.0.0",
         "generated_at_utc": utc_now_iso(),
         "collector": {
             "name": "FlopPulse-Collector",
-            "version": "0.2.0",
+            "version": "0.3.0",
             "mode": "live_probe" if not skip_probes else "directory_only",
+            "offer_probing": not (skip_probes or skip_offer_probes),
             "testnet_genesis_hash": f"0x{genesis_hash}",
+        },
+        "protocol_economics": {
+            "voucher_rule_date": "2026-12-09",
+            "voucher_formula": "min(escrow_flop, G_n_processed * fixed_price_per_gn)",
+            "epoch_price_per_gflop_flop": ref_price_per_gn,
+            "dust_escrow_floor_flop": DUST_ESCROW_FLOOR_FLOP,
+            "escrow_cap_gn_at_0_5_flop": round(0.5 / ref_price_per_gn) if ref_price_per_gn > 0 else 25_000_000,
+            "cli_version": "0.12.0",
+            "registry_models": registry_catalog,
         },
         "gas_radar": gas_radar,
         "source_health": source_health,
@@ -1309,8 +1840,12 @@ def collect_snapshot(
                 "discovered_direct_miners": len(merged_miners),
                 "probed_direct_miners": probed_count,
                 "verified_ready_miners": verified_count,
+                "escrow_known_verified_miners": escrow_known_verified,
                 "starter_safe_verified_miners": starter_ready_count,
                 "active_offer_verified_miners": active_offer_ready_count,
+                "live_offer_available_miners": live_offer_avail,
+                "live_offer_full_miners": live_offer_full,
+                "live_offer_dust_miners": live_offer_dust,
             },
         },
         "models": models,
@@ -1322,7 +1857,7 @@ def collect_snapshot(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Collect live Flop Network telemetry and verify direct miners via POST /session/info-proof."
+        description="Collect live Flop Network telemetry, verify /session/info-proof, and probe live /session/offer quotes."
     )
     default_root = Path(__file__).resolve().parent.parent
     parser.add_argument(
@@ -1346,25 +1881,36 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--max-probes",
         type=int,
-        default=150,
+        default=260,
         help="Maximum number of miner endpoints to actively probe via POST /session/info-proof",
     )
     parser.add_argument(
         "--probe-workers",
         type=int,
-        default=20,
+        default=28,
         help="Concurrent worker threads for probing miners",
     )
     parser.add_argument(
         "--probe-timeout",
         type=float,
-        default=5.5,
-        help="Per-miner HTTP timeout in seconds",
+        default=5.0,
+        help="Per-miner info-proof HTTP timeout in seconds",
+    )
+    parser.add_argument(
+        "--offer-timeout",
+        type=float,
+        default=4.5,
+        help="Per-miner POST /session/offer HTTP timeout in seconds",
     )
     parser.add_argument(
         "--skip-probes",
         action="store_true",
-        help="Skip active POST /session/info-proof probes (directory & official APIs only)",
+        help="Skip active POST /session/info-proof & /session/offer probes (directory & official APIs only)",
+    )
+    parser.add_argument(
+        "--skip-offer-probes",
+        action="store_true",
+        help="Skip secondary POST /session/offer probes on verified miners",
     )
     args = parser.parse_args(argv)
 
@@ -1373,7 +1919,9 @@ def main(argv: list[str] | None = None) -> int:
         max_probes=max(1, args.max_probes),
         probe_workers=max(1, args.probe_workers),
         probe_timeout=max(1.0, args.probe_timeout),
+        offer_timeout=max(1.0, args.offer_timeout),
         skip_probes=args.skip_probes,
+        skip_offer_probes=args.skip_offer_probes,
     )
 
     serialized = json.dumps(snapshot, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
@@ -1390,13 +1938,17 @@ def main(argv: list[str] | None = None) -> int:
     gas = snapshot.get("gas_radar") or {}
     broker = snapshot.get("source_health", {}).get("public_broker") or {}
     print(
-        f"[FlopPulse] Snapshot written to {args.output} "
+        f"[FlopPulse v0.3] Snapshot written to {args.output} "
         f"| block={scan.get('latest_block')} "
         f"| gas_mult={gas.get('next_fee_multiplier')} ({gas.get('tier')}, float={gas.get('miner_min_float_flop')} FLOP) "
         f"| broker={broker.get('status')} "
         f"| models={summary['gateway_models_count']} ({summary['total_gateway_model_quotes']} quotes) "
         f"| miners={summary['verified_ready_miners']}/{summary['probed_direct_miners']} verified "
-        f"(offer={summary['active_offer_verified_miners']}, starter-safe={summary['starter_safe_verified_miners']}, "
+        f"(escrow_known={summary['escrow_known_verified_miners']}, "
+        f"live_offer={summary['live_offer_available_miners']}, "
+        f"full={summary['live_offer_full_miners']}, "
+        f"dust={summary['live_offer_dust_miners']}, "
+        f"starter-safe={summary['starter_safe_verified_miners']}, "
         f"discovered={summary['discovered_direct_miners']}) "
         f"| faucet_24h={faucet.get('daily_utilization_pct')}%"
     )

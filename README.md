@@ -1,33 +1,32 @@
-# FlopPulse v0.2 — FLOP Testnet Gas Shock Radar, Health Router & ROI Gate
+# FlopPulse v0.3 — FLOP Testnet Live Offer Router, Dec 9 Compute Telemetry & ROI Gate
 
 > **Unofficial open-source community tool for FLOP Network (`@flop_labs`).**  
-> No token, no fundraising, no wallet custody. Grounded in live public Testnet APIs, Substrate RPC (`runtime 1014047`), and GitHub [`flop-labs/network#1884`](https://github.com/flop-labs/network/issues/1884).
+> No token, no fundraising, no wallet custody. Grounded in live public Testnet APIs, FLOPScan on-chain registry, Substrate RPC (`runtime 1014047`), and GitHub [`flop-labs/network#1884`](https://github.com/flop-labs/network/issues/1884).
 
-## Why FlopPulse v0.2? / 解决什么痛点？
+## Why FlopPulse v0.3? / 核心升级亮点
 
-1. **Runtime `1014047` Gas Shock & Miner Float Radar (`nextFeeMultiplier`)**
-   - Queries on-chain `TransactionPayment.NextFeeMultiplier` directly via zero-dependency HTTPS JSON-RPC (`state_getStorage`) on `https://testnet.flop.network`.
-   - Computes the live **`1014047` Miner Float Red Line** (`1.3058 × nextFeeMultiplier` FLOP — pre-dispatch `withdraw_fee` guard preventing `1010` miner outages, even though post-dispatch `registerSessionEvidence` is capped at `0.012 FLOP`), plus green/amber/red Agent session windows (`<20×` / `20–150×` / `>150×`) and estimated `openChannel` / `settle` fees.
-   - Monitors `broker.testnet.flop.network/v1/models` read-only and explicitly warns operators that free-broker calls earn **0 Agent Vouchers** and keygen has seen `#2976` (`client_address_unknown`) outages.
-2. **Aggregated Cryptographic Miner Health Routing (`POST /session/info-proof` + `--via offer`)**
-   - Unifies fragmented `#1884` community miner directories (`TensorMesh`, `FlopMesh`, `TrackingPort`, `Tayadesu`, `Collectif FLOP`, `jiweiqi168`).
-   - Actively probes public HTTPS endpoints with a fresh 64-char hex challenge against **`POST /session/info-proof`** and verifies `ready === true`, `genesis_hash`, and sr25519 signature presence.
-   - Adds 1-click filter chips with live counts for **`Active Offer (--via offer)`** and scarce **`Starter-Safe (<= 1.0 FLOP)`** nodes, generating verified **`@flop-labs/cli@0.11.0`** commands that automatically emit `--via offer` and respect offer `max_duration_seconds <= 600`.
-3. **CORS-Safe Static Architecture (GitHub Pages + GitHub Actions)**
-   - Zero-dependency Python 3.12 stdlib collector ([`scripts/collect.py`](scripts/collect.py)) runs every 5 minutes via GitHub Actions ([`.github/workflows/collect-snapshot.yml`](.github/workflows/collect-snapshot.yml)), writing strict RFC 8259 JSON (`allow_nan=False`) to `data/snapshot.json` and `docs/data/snapshot.json`.
-4. **Live Model Crowding Radar & ROI Gate Calculator v0.2**
-   - Visualizes real-time miner distribution across all live Testnet models (`qwen3-8b` crowding vs. `<=5`-miner niches).
-   - Mirrors the exact unlock PV multipliers and H100e-weighted formulas of `flop_roi_model.py`, adds the **`Cloud 1x A4000 16GB ($0.17/hr, qwen3-1.7b, 0.15 H100e)`** preset (`@mycndota` Dec 6 field benchmark), updates Owned GPU to `>=16GB NVIDIA Linux`, defaults to the verified **`90`-day** campaign window (expires `2027-02-28 06:51 UTC`), auto-seeds active miners from live telemetry, and includes a **`minEscrow` + `forceAck`** miner protection tip.
-5. **Anti-Scam & Miner Phishing Guard v0.2**
-   - Verifies domains against [`flop.finance/official/`](https://flop.finance/official/), warns against the 2 unofficial Solana Pump.fun fake `$FLOP` tokens (`HwCG1Jr6RbAVsKX1qTaH6JtFYGeE6zaLd13W44YGpump`, `NyHj4o7zFoLM4ZzH8mYCutrS69SDuJk5LkZY9pHpump`), and flags **third-party order-referral / proxy phishing sites asking miners for private keys**.
+1. **Live `POST /session/offer` Probing & Dust/Capacity Guards (点亮 84% 报价黑箱)**
+   - After verifying endpoints via `POST /session/info-proof` (fresh 64-char hex challenge + `genesis_hash` + sr25519 signature), the collector concurrently probes **`POST /session/offer`** on every verified node to illuminate live `minEscrow`, `maxDuration`, `maxTurns`, **`503 FULL` (no free capacity)** states, and **`< 0.05 FLOP` dust quote traps** (e.g., `1e-6 FLOP`).
+   - Adds multi-criteria sorting (**Health Score**, **Best `G_n/FLOP`**, **Lowest Escrow**, **Lowest Latency**, **Most 24h Settled**), a **Hide 503 FULL** chip, full list expansion (no 60-row hard cap), and **`@flop-labs/cli@0.12.0`** command generation with calibrated 60s-safe `--max-tokens` (`256` for 32B/27B, `384` for 14B/8B/4B/1.7B) plus explicit Testnet `--indexer` / `forceOpen` advisories.
+2. **Authoritative FLOPScan Model Registry & Dec 9 Compute Radar**
+   - Syncs **`https://testnet.flopscan.io/api/models`** dynamically for authoritative `gflopsPerToken`, `minVramGb`, and `epochPricePerGflop` — automatically covering newly listed models (`qwen/qwen3.8-27b`, `qwen/qwen3-coder-30b-a3b-instruct-fp8`, etc.) without stale hardcoded tables.
+   - Flags **MoE low-`G_n` traps** (`30B-A3B` models yielding only `7 G_n/tok`), displays per-model live offer availability & minimum real escrow, and highlights high-efficiency `qwen/qwen3-14b` (`30 G_n/tok`) and `qwen/qwen3-32b-fp8` (`66 G_n/tok`).
+3. **Dec 9 Voucher Compute/Escrow Simulator (`Vouchers = min(escrow, G_n × fixed_price)`)**
+   - Interactive simulator showing whether a session is **Compute-Bound** or **Escrow-Capped**, how much `G_n` is required to saturate an escrow (e.g., `0.50 FLOP` = `25M G_n` at `2e-8 FLOP/G_n`), 60s single-turn timeout guardrails, multi-turn compound reliability risk, and capital savings vs `2.50 FLOP` offers.
+   - Preserves exact `flop_roi_model.py` unlock-PV parity for Miner GPU gating (with Dec 9 private-cluster & retroactive-recalc risk banner) and the 1.2B Agent pool.
+4. **Runtime `1014047` Gas Shock Radar & Snapshot Freshness Monitoring**
+   - Direct JSON-RPC `state_getStorage` monitoring of `TransactionPayment.NextFeeMultiplier`, live **`1.3058 × mult`** miner float red line, green/amber/red Agent windows, and public Broker zero-voucher warning.
+   - Displays a clickable **Snapshot Freshness Badge** (`Fresh` / `Aged` / `Stale`) with live browser CORS refresh for Gateway `/v1/models` and Faucet `/limits`, backed by a `*/20 * * * *` GitHub Actions collector cadence tuned to avoid free-tier cron throttling.
+5. **Anti-Scam & Miner Phishing Guard**
+   - Verifies domains against [`flop.finance/official/`](https://flop.finance/official/), warns against known unofficial Solana Pump.fun fake `$FLOP` tokens, and flags third-party order-referral/proxy phishing sites asking miners for private keys.
 
 ---
 
 ## Quick Start (Local)
 
 ```bash
-# 1. Collect a fresh live snapshot & probe all discovered community miners (Python 3.12 stdlib only)
-python3 scripts/collect.py --max-probes 150 --probe-workers 24
+# 1. Collect a fresh live snapshot with /session/info-proof & /session/offer probes (Python 3.12 stdlib only)
+python3 scripts/collect.py --max-probes 260 --probe-workers 28 --probe-timeout 5.0 --offer-timeout 4.5
 
 # 2. Run automated test suite & linter
 ruff check scripts/collect.py tests/test_floppulse.py
@@ -39,10 +38,6 @@ python3 -m http.server 8080 --directory docs
 
 ## Deploy to GitHub Pages (Zero Cost / 免运维部署)
 
-1. Push this directory as a GitHub repository.
+1. Push this repository to GitHub.
 2. In **Settings → Pages**, set **Source** to **Deploy from a branch** → branch `main`, folder **`/docs`**.
-3. In **Settings → Actions → General**, ensure workflow permissions allow **Read and write permissions** so [`.github/workflows/collect-snapshot.yml`](.github/workflows/collect-snapshot.yml) can commit updated snapshots every 5 minutes.
-
-## Adding a Community Miner or Directory
-
-Add your public HTTPS endpoint or directory API to [`data/seed_miners.json`](data/seed_miners.json) via Pull Request. The collector enforces strict SSRF hygiene (`https://` public hostnames only) and automatically verifies your node via `POST /session/info-proof`.
+3. In **Settings → Actions → General**, allow **Read and write permissions** so [`.github/workflows/collect-snapshot.yml`](.github/workflows/collect-snapshot.yml) can refresh `data/snapshot.json` and `docs/data/snapshot.json` every 20 minutes.

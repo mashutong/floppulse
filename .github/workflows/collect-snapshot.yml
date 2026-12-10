@@ -2,14 +2,14 @@ name: Collect FlopPulse Live Telemetry
 
 on:
   schedule:
-    # Run every 5 minutes to bypass browser CORS limits on miner info-proof & FLOPScan APIs
-    - cron: "*/5 * * * *"
+    # Run every 20 minutes (reduces GitHub Actions free-tier cron throttling while keeping snapshots fresh)
+    - cron: "*/20 * * * *"
   workflow_dispatch:
     inputs:
       max_probes:
-        description: "Maximum miner endpoints to probe via POST /session/info-proof"
+        description: "Maximum miner endpoints to probe via POST /session/info-proof & /session/offer"
         required: false
-        default: "150"
+        default: "260"
 
 permissions:
   contents: write
@@ -35,15 +35,16 @@ jobs:
 
       - name: Run FlopPulse collector (stdlib only)
         env:
-          MAX_PROBES: ${{ github.event.inputs.max_probes || '150' }}
+          MAX_PROBES: ${{ github.event.inputs.max_probes || '260' }}
         run: |
           python3 scripts/collect.py \
             --seed data/seed_miners.json \
             --output data/snapshot.json \
             --copy-to docs/data/snapshot.json \
             --max-probes "${MAX_PROBES}" \
-            --probe-workers 24 \
-            --probe-timeout 5.0
+            --probe-workers 28 \
+            --probe-timeout 5.0 \
+            --offer-timeout 4.5
 
       - name: Validate generated snapshot JSON
         run: |
@@ -52,9 +53,17 @@ jobs:
           from pathlib import Path
           snap = json.loads(Path("docs/data/snapshot.json").read_text(encoding="utf-8"))
           assert snap["schema_version"] == "1.0.0"
+          assert snap["collector"]["version"] == "0.3.0"
           assert isinstance(snap["models"], list)
           assert isinstance(snap["miners"], list)
-          print("Snapshot valid:", snap["generated_at_utc"], "miners=", len(snap["miners"]))
+          s = snap["network"]["summary"]
+          print(
+              "Snapshot valid:",
+              snap["generated_at_utc"],
+              "miners=", len(snap["miners"]),
+              "verified=", s.get("verified_ready_miners"),
+              "live_offer=", s.get("live_offer_available_miners"),
+          )
           '
 
       - name: Commit & push updated snapshot

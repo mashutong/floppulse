@@ -16,6 +16,7 @@ sys.path.insert(0, str(FLOPPULSE_ROOT / "scripts"))
 sys.path.insert(0, str(WORKSPACE_ROOT))
 
 import collect
+
 import flop_roi_model
 
 
@@ -345,8 +346,149 @@ class TestGasRadarAndCliUpgrade(unittest.TestCase):
         cmd_starter = collect.build_cli_command(starter_miner, starter=True) or ""
         self.assertIn("--new-wallet", cmd_starter)
         self.assertIn("--max-flop 0.5", cmd_starter)
+        self.assertIn("--max-tokens 384", cmd_starter)
         self.assertIn("--via offer", cmd_starter)
         self.assertIn("--max-duration 600", cmd_starter)
+
+        # 32B-FP8 receives conservative 256 max-tokens cap; dust quote (<0.05) is never emitted as max-flop
+        dust_32b = {
+            "miner": addr,
+            "endpoint": "https://miner3.r2d2-flop.com",
+            "model": "qwen/qwen3-32b-fp8",
+            "min_escrow_flop": 0.000001,
+            "dust_quote_warning": True,
+            "has_active_offer": False,
+            "probe": {"verified": True},
+        }
+        cmd_32b = collect.build_cli_command(dust_32b, starter=False) or ""
+        self.assertIn("--max-tokens 256", cmd_32b)
+        self.assertIn("--max-flop 0.9", cmd_32b)
+
+
+class TestV03LiveOfferAndFlopscanModels(unittest.TestCase):
+    def test_parse_flopscan_models_extracts_authoritative_gn_and_vram(self) -> None:
+        payload = {
+            "models": [
+                {
+                    "modelHash": "0xabc123",
+                    "epochPricePerGflop": "20000000000",
+                    "metadata": {
+                        "name": "Qwen/Qwen3.8-27B",
+                        "gflopsPerToken": "52",
+                        "minVramGb": 52,
+                        "paramsBillion": 27,
+                        "supportedPrecisions": ["BF16"],
+                    },
+                },
+                {
+                    "modelHash": "0xdef456",
+                    "epochPricePerGflop": "20000000000",
+                    "metadata": {
+                        "name": "Qwen/Qwen3-Coder-30B-A3B-Instruct-FP8",
+                        "gflopsPerToken": "7",
+                        "minVramGb": 30,
+                        "paramsBillion": 30,
+                        "supportedPrecisions": ["BF16"],
+                    },
+                },
+            ]
+        }
+        by_slug, by_hash, ref_price = collect.parse_flopscan_models(payload)
+        self.assertAlmostEqual(ref_price, 2e-8, places=12)
+        self.assertIn("qwen/qwen3.8-27b", by_slug)
+        self.assertEqual(by_slug["qwen/qwen3.8-27b"]["gn_per_token"], 52)
+        self.assertEqual(by_slug["qwen/qwen3.8-27b"]["min_vram_gb"], 52)
+        self.assertEqual(by_slug["qwen/qwen3.8-27b"]["recommended_max_tokens"], 256)
+        self.assertFalse(by_slug["qwen/qwen3.8-27b"]["is_moe_low_gn"])
+
+        moe = by_slug["qwen/qwen3-coder-30b-a3b-instruct-fp8"]
+        self.assertEqual(moe["gn_per_token"], 7)
+        self.assertTrue(moe["is_moe_low_gn"])
+        self.assertIn("abc123", by_hash)
+
+    def test_probe_miner_offer_handles_available_dust_and_503_full(self) -> None:
+        addr = "5FehSFGBK2de1eH6mg9my5TEoPTtw4pFKtPmjZ4BUp3V2XgG"
+        ok_offer = {
+            "ok": True,
+            "http_status": 200,
+            "latency_ms": 145.2,
+            "acao": None,
+            "error": None,
+            "data": {
+                "offer": {
+                    "miner": addr,
+                    "minEscrow": "500000000000000000",
+                    "maxDuration": 1200,
+                    "maxTurns": 1024,
+                    "expiry": 1205000,
+                },
+                "minerSignature": "0x" + "b" * 128,
+            },
+        }
+        with mock.patch.object(collect, "http_json_request", return_value=ok_offer):
+            res = collect.probe_miner_offer("https://m04-flop.quantnode.xyz:8443")
+            self.assertEqual(res["status"], "available")
+            self.assertTrue(res["available"])
+            self.assertFalse(res["dust_quote"])
+            self.assertAlmostEqual(res["min_escrow_flop"], 0.5)
+            self.assertEqual(res["max_duration_seconds"], 1200)
+            self.assertEqual(res["miner"], addr)
+
+        # Dust quote trap (1e-6 FLOP) must be flagged as dust_quote, not available
+        dust_offer = {
+            **ok_offer,
+            "data": {
+                "offer": {"miner": addr, "minEscrow": "1000000000000", "maxDuration": 1200},
+                "minerSignature": "0x" + "c" * 128,
+            },
+        }
+        with mock.patch.object(collect, "http_json_request", return_value=dust_offer):
+            res = collect.probe_miner_offer("https://miner3.r2d2-flop.com")
+            self.assertEqual(res["status"], "dust_quote")
+            self.assertFalse(res["available"])
+            self.assertTrue(res["dust_quote"])
+
+        # 503 no free capacity
+        full_resp = {
+            "ok": False,
+            "http_status": 503,
+            "latency_ms": 110.0,
+            "acao": None,
+            "data": None,
+            "error": 'HTTP 503: {"error":"no free capacity for another offer"}',
+        }
+        with mock.patch.object(collect, "http_json_request", return_value=full_resp):
+            res = collect.probe_miner_offer("https://miner.uzoopapa.com")
+            self.assertEqual(res["status"], "no_capacity")
+            self.assertTrue(res["no_capacity"])
+            self.assertFalse(res["available"])
+
+    def test_health_score_rewards_live_offer_done_rate_and_penalizes_full_or_dust(self) -> None:
+        base = {
+            "probe": {"verified": True, "latency_ms": 200.0},
+            "onchain": {"done_rate_24h": 0.90, "success_rate_24h": 0.90, "settled_24h": 50},
+            "min_escrow_flop": 0.5,
+            "gn_per_flop_index": 60.0,
+            "offer_probe": {"status": "available"},
+            "has_active_offer": True,
+            "dust_quote_warning": False,
+        }
+        s_avail = collect.compute_health_score(base)
+        s_full = collect.compute_health_score({**base, "offer_probe": {"status": "no_capacity"}, "has_active_offer": False})
+        s_dust = collect.compute_health_score({**base, "offer_probe": {"status": "dust_quote"}, "dust_quote_warning": True})
+        self.assertGreater(s_avail, s_full)
+        self.assertGreater(s_avail, s_dust)
+        self.assertGreaterEqual(s_avail, 85)
+
+    def test_select_probe_targets_prioritizes_high_gn_and_settled_miners(self) -> None:
+        cands = [
+            {"endpoint": "https://a.example.org", "model": "qwen/qwen3-1.7b", "onchain": {"settled_24h": 100}},
+            {"endpoint": "https://b.example.org", "model": "qwen/qwen3-14b", "onchain": {"settled_24h": 20}},
+            {"endpoint": "https://c.example.org", "model": "qwen/qwen3-32b-fp8", "onchain": {"settled_24h": 5}},
+            {"endpoint": "https://d.example.org", "model": "qwen/qwen3-30b-a3b-fp8", "onchain": {"settled_24h": 50}},
+        ]
+        picked = [c["endpoint"] for c in collect.select_probe_targets(cands, 2)]
+        self.assertEqual(set(picked), {"https://b.example.org", "https://c.example.org"})
 
 
 class TestRoiParityAndDeliverables(unittest.TestCase):
@@ -402,13 +544,17 @@ class TestRoiParityAndDeliverables(unittest.TestCase):
         ):
             self.assertIn(key, snap)
         self.assertEqual(snap["schema_version"], "1.0.0")
-        self.assertEqual(snap["collector"]["version"], "0.2.0")
+        self.assertEqual(snap["collector"]["version"], "0.3.0")
+        self.assertIn("protocol_economics", snap)
+        self.assertIn("flopscan_models", snap["source_health"])
         self.assertIn("public_broker", snap["source_health"])
         self.assertEqual(snap["source_health"]["public_broker"]["vouchers_earned"], 0)
         self.assertIn("rpc_fee_multiplier", snap["source_health"])
         self.assertIn("tier", snap["gas_radar"])
         self.assertIn("miner_min_float_flop", snap["gas_radar"])
         self.assertIn("active_offer_verified_miners", snap["network"]["summary"])
+        self.assertIn("live_offer_available_miners", snap["network"]["summary"])
+        self.assertIn("escrow_known_verified_miners", snap["network"]["summary"])
         self.assertGreaterEqual(len(snap["models"]), 1)
         self.assertGreaterEqual(len(snap["miners"]), 1)
 
@@ -432,16 +578,24 @@ class TestRoiParityAndDeliverables(unittest.TestCase):
         js_text = app_js.read_text(encoding="utf-8")
         self.assertEqual(html_text.count("<h1"), 1, "index.html must contain exactly one <h1>")
 
-        # v0.2 frontend markers: gas radar, broker health, offer/starter chips, forceAck tip, phishing guard
+        # v0.2 + v0.3 frontend markers
         for marker in (
             'id="gas-radar"',
             'id="gas-mult-val"',
             'id="gas-float-val"',
             'id="broker-status-badge"',
+            'id="meta-freshness-badge"',
+            'id="filter-sort"',
             'id="filter-offer-only"',
             'id="filter-starter-only"',
+            'id="filter-hide-full"',
             'id="count-offer"',
             'id="count-starter"',
+            'id="count-full"',
+            'id="tab-dec9"',
+            'id="vsim-model"',
+            'id="vsim-escrow"',
+            'id="vsim-final-val"',
             'id="miner-forceack-tip"',
             'id="phishing-list"',
             "2027-02-28 06:51 UTC",
@@ -452,9 +606,13 @@ class TestRoiParityAndDeliverables(unittest.TestCase):
 
         for js_marker in (
             "renderGasRadar",
+            "renderFreshnessBadge",
+            "computeDec9VoucherSim",
+            "sortMinersList",
             "seedLiveCountsIntoCalculators",
             "cloud_a4000_16gb",
             "--via ${viaMode}",
+            "--max-tokens ${recTokens}",
             "phishing_advisories",
             "forceAck",
         ):
