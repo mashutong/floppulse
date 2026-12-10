@@ -1364,7 +1364,10 @@ def select_probe_targets(
             return 1  # Mid tier: 8B / 7B
         return 2  # Low G_n / MoE (<= 9) or unknown
 
-    def priority_key(c: dict[str, Any]) -> tuple[int, int, int, int, int, str]:
+    def priority_key(c: dict[str, Any]) -> tuple[int, int, int, int, int, int, str]:
+        sources = set(c.get("sources") or [])
+        # Always include explicitly submitted operator PR / curated directory nodes in probe budget
+        is_curated = 0 if (sources - {"trackingport"}) else 1
         tier = _model_tier(c.get("model"))
         onchain = c.get("onchain") or {}
         settled = _safe_int(onchain.get("settled_24h")) or 0
@@ -1378,7 +1381,7 @@ def select_probe_targets(
             else 1
         )
         has_offer = 0 if c.get("has_active_offer") else 1
-        return (tier, has_settled, starter, has_offer, -settled, c["endpoint"])
+        return (is_curated, tier, has_settled, starter, has_offer, -settled, c["endpoint"])
 
     ordered = sorted(candidates, key=priority_key)
     return ordered[:max_probes]
