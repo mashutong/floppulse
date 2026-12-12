@@ -1,0 +1,10 @@
+{
+  "name": "floppulse-crypto-verifier",
+  "version": "0.3.1",
+  "private": true,
+  "type": "module",
+  "description": "Official sr25519 /session/info-proof and /session/offer cryptographic verifier for FlopPulse using @flop-labs/sdk.",
+  "dependencies": {
+    "@flop-labs/sdk": "0.17.1"
+  }
+}

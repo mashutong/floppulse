@@ -246,17 +246,22 @@ class TestGasRadarAndCliUpgrade(unittest.TestCase):
         self.assertAlmostEqual(val, 420.736335, places=4)
         self.assertEqual(collect.classify_gas_tier(val), ("congested", "red"))
 
-        # Low (<20): exactly 10.0 * 1e18 in little-endian u128
+        # Low (<15): exactly 10.0 * 1e18 in little-endian u128
         low_hex = "0x" + (10 * 10**18).to_bytes(16, "little").hex()
         low_val = collect.decode_fixed_u128_le(low_hex)
         self.assertAlmostEqual(low_val or 0.0, 10.0, places=6)
         self.assertEqual(collect.classify_gas_tier(low_val), ("low", "green"))
 
-        # Elevated (20..150): 75.5 * 1e18
-        elev_hex = "0x" + int(75.5 * 10**18).to_bytes(16, "little").hex()
+        # Elevated (15..50): 35.5 * 1e18 and exact 50.0x ceiling
+        elev_hex = "0x" + int(35.5 * 10**18).to_bytes(16, "little").hex()
         elev_val = collect.decode_fixed_u128_le(elev_hex)
-        self.assertAlmostEqual(elev_val or 0.0, 75.5, places=6)
+        self.assertAlmostEqual(elev_val or 0.0, 35.5, places=6)
         self.assertEqual(collect.classify_gas_tier(elev_val), ("elevated", "amber"))
+        self.assertEqual(collect.classify_gas_tier(50.0), ("elevated", "amber"))
+
+        # Congested (>50x SDK pre-open refusal ceiling on runtime 1014049): 50.1x and 75.5x
+        self.assertEqual(collect.classify_gas_tier(50.1), ("congested", "red"))
+        self.assertEqual(collect.classify_gas_tier(75.5), ("congested", "red"))
 
         # Invalid inputs return None safely
         for bad in (None, "", "0x1234", "not-hex", "0x" + "zz" * 16):
@@ -280,8 +285,10 @@ class TestGasRadarAndCliUpgrade(unittest.TestCase):
         self.assertAlmostEqual(radar["miner_min_float_flop"], round(1.3058 * 100.0, 2), places=2)
         self.assertAlmostEqual(radar["est_open_channel_fee_flop"], round(0.01107 * 100.0, 4), places=4)
         self.assertAlmostEqual(radar["est_settle_fee_flop"], round(0.0103 * 100.0, 4), places=4)
-        self.assertEqual(radar["tier"], "elevated")
-        self.assertEqual(radar["agent_window"], "amber")
+        self.assertEqual(radar["tier"], "congested")
+        self.assertEqual(radar["agent_window"], "red")
+        self.assertEqual(radar["sdk_preopen_ceiling"], 50.0)
+        self.assertEqual(radar["runtime_fee_cap"], 100.0)
         self.assertIsNone(radar["error"])
 
         # Graceful fallback on timeout / network error
@@ -431,7 +438,8 @@ class TestV03LiveOfferAndFlopscanModels(unittest.TestCase):
             self.assertTrue(res["available"])
             self.assertFalse(res["dust_quote"])
             self.assertAlmostEqual(res["min_escrow_flop"], 0.5)
-            self.assertEqual(res["max_duration_seconds"], 1200)
+            self.assertEqual(res["max_duration_blocks"], 1200)
+            self.assertEqual(res["max_duration_seconds"], 2400)
             self.assertEqual(res["miner"], addr)
 
         # Dust quote trap (1e-6 FLOP) must be flagged as dust_quote, not available
@@ -461,7 +469,111 @@ class TestV03LiveOfferAndFlopscanModels(unittest.TestCase):
             res = collect.probe_miner_offer("https://miner.uzoopapa.com")
             self.assertEqual(res["status"], "no_capacity")
             self.assertTrue(res["no_capacity"])
+            self.assertFalse(res["rate_limited"])
             self.assertFalse(res["available"])
+
+        # 429 rate limit must NOT be misclassified as 503 FULL no_capacity
+        rl_resp = {
+            "ok": False,
+            "http_status": 429,
+            "latency_ms": 80.0,
+            "acao": None,
+            "data": None,
+            "error": "HTTP 429: Too Many Requests",
+        }
+        with mock.patch.object(collect, "http_json_request", return_value=rl_resp):
+            res = collect.probe_miner_offer("https://rl.example.org")
+            self.assertEqual(res["status"], "rate_limited")
+            self.assertTrue(res["rate_limited"])
+            self.assertFalse(res["no_capacity"])
+            self.assertFalse(res["available"])
+
+        # Generic 503 maintenance/gateway without capacity keywords -> service_unavailable (not no_capacity)
+        maint_resp = {
+            "ok": False,
+            "http_status": 503,
+            "latency_ms": 95.0,
+            "acao": None,
+            "data": None,
+            "error": "HTTP 503: Service Temporarily Unavailable (maintenance)",
+        }
+        with mock.patch.object(collect, "http_json_request", return_value=maint_resp):
+            res = collect.probe_miner_offer("https://maint.example.org")
+            self.assertEqual(res["status"], "service_unavailable")
+            self.assertFalse(res["no_capacity"])
+            self.assertFalse(res["available"])
+
+        # All-zero forged signature must be rejected on both info-proof and offer
+        zero_offer = {
+            **ok_offer,
+            "data": {
+                "offer": {"miner": addr, "minEscrow": "500000000000000000", "maxDuration": 1200},
+                "minerSignature": "0x" + "0" * 128,
+            },
+        }
+        with mock.patch.object(collect, "http_json_request", return_value=zero_offer):
+            res = collect.probe_miner_offer("https://zero-offer.example.org")
+            self.assertEqual(res["status"], "invalid_signature")
+            self.assertFalse(res["available"])
+            self.assertFalse(res["crypto_verified"])
+
+        zero_proof = {
+            "ok": True,
+            "http_status": 200,
+            "latency_ms": 50.0,
+            "acao": None,
+            "error": None,
+            "data": {
+                "genesis_hash": collect.TESTNET_GENESIS_HASH,
+                "ready": True,
+                "signature": "0" * 128,
+                "model_identity": {"requested_slug": "qwen/qwen3-14b", "precision": 2},
+                "image": {"version": "0.1.575", "revision": "abc"},
+            },
+        }
+        with mock.patch.object(collect, "http_json_request", return_value=zero_proof):
+            res = collect.probe_miner_info_proof("https://zero-proof.example.org")
+            self.assertFalse(res["verified"])
+            self.assertFalse(res["crypto_verified"])
+            self.assertEqual(res["error"], "invalid_or_zero_signature")
+
+        # Real Node @flop-labs/sdk verifier rejects tampered sr25519 signature mathematically
+        if (FLOPPULSE_ROOT / "scripts" / "node_modules" / "@flop-labs" / "sdk").exists():
+            bad_batch = collect.run_batch_crypto_verify(
+                collect.TESTNET_GENESIS_HASH,
+                1319000,
+                [
+                    {
+                        "endpoint": "https://forged.example.org",
+                        "challenge": "11" * 32,
+                        "proof": {
+                            "genesis_hash": collect.TESTNET_GENESIS_HASH,
+                            "account_id": "22" * 32,
+                            "enclave_key": "33" * 32,
+                            "ready": True,
+                            "model_identity": {
+                                "requested_slug": "qwen/qwen3-14b",
+                                "registry_model": "Qwen/Qwen3-14B",
+                                "registry_version": "1",
+                                "model_hash": "44" * 32,
+                                "precision": 2,
+                                "decode_policy_hash": "55" * 32,
+                                "measured_root": "66" * 32,
+                                "backend_model_name": "Qwen/Qwen3-14B",
+                            },
+                            "image": {"version": "0.1.575", "revision": "deadbeef"},
+                            "signature": "aa" * 64,
+                        },
+                    }
+                ],
+                [],
+            )
+            self.assertTrue(bad_batch["ok"])
+            self.assertFalse(bad_batch["info_proofs"]["https://forged.example.org"]["crypto_verified"])
+            self.assertEqual(
+                bad_batch["info_proofs"]["https://forged.example.org"]["error"],
+                "sr25519_signature_invalid",
+            )
 
     def test_health_score_rewards_live_offer_done_rate_and_penalizes_full_or_dust(self) -> None:
         base = {
@@ -544,19 +656,36 @@ class TestRoiParityAndDeliverables(unittest.TestCase):
         ):
             self.assertIn(key, snap)
         self.assertEqual(snap["schema_version"], "1.0.0")
-        self.assertEqual(snap["collector"]["version"], "0.3.0")
+        self.assertEqual(snap["collector"]["version"], "0.3.1")
+        self.assertIn("sr25519", str(snap["collector"].get("crypto_verification") or ""))
         self.assertIn("protocol_economics", snap)
         self.assertIn("flopscan_models", snap["source_health"])
         self.assertIn("public_broker", snap["source_health"])
         self.assertEqual(snap["source_health"]["public_broker"]["vouchers_earned"], 0)
         self.assertIn("rpc_fee_multiplier", snap["source_health"])
         self.assertIn("tier", snap["gas_radar"])
+        self.assertEqual(snap["gas_radar"].get("sdk_preopen_ceiling"), 50.0)
         self.assertIn("miner_min_float_flop", snap["gas_radar"])
         self.assertIn("active_offer_verified_miners", snap["network"]["summary"])
         self.assertIn("live_offer_available_miners", snap["network"]["summary"])
+        self.assertIn("live_offer_rate_limited_miners", snap["network"]["summary"])
+        self.assertIn("live_offer_service_unavailable_miners", snap["network"]["summary"])
+        self.assertIn("crypto_verified_miners", snap["network"]["summary"])
         self.assertIn("escrow_known_verified_miners", snap["network"]["summary"])
         self.assertGreaterEqual(len(snap["models"]), 1)
         self.assertGreaterEqual(len(snap["miners"]), 1)
+        # Compact routes.json and health.json feeds must also exist and match docs/data/
+        for fname in ("routes.json", "health.json"):
+            p1 = FLOPPULSE_ROOT / "data" / fname
+            p2 = FLOPPULSE_ROOT / "docs" / "data" / fname
+            self.assertTrue(p1.exists(), f"data/{fname} must exist")
+            self.assertTrue(p2.exists(), f"docs/data/{fname} must exist")
+            self.assertEqual(p1.read_text(encoding="utf-8"), p2.read_text(encoding="utf-8"))
+        # Per-directory pre-budget discovery vs probe counts must be present
+        for d in snap["directories"]:
+            self.assertIn("raw_rows", d)
+            self.assertIn("probed_endpoints", d)
+            self.assertIn("budget_skipped_endpoints", d)
 
     def test_frontend_assets_syntax_and_privacy_hygiene(self) -> None:
         app_js = FLOPPULSE_ROOT / "docs" / "app.js"

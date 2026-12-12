@@ -1,15 +1,14 @@
 name: Collect FlopPulse Live Telemetry
 
 on:
-  schedule:
-    # Run every 20 minutes (reduces GitHub Actions free-tier cron throttling while keeping snapshots fresh)
-    - cron: "*/20 * * * *"
+  # Primary 10-minute refresh runs on an isolated wallet-less collector timer (pushes via SSH deploy key so GitHub Pages builds immediately).
+  # Keep workflow_dispatch as a manual fallback with full sr25519 @flop-labs/sdk@0.17.1 verification.
   workflow_dispatch:
     inputs:
       max_probes:
         description: "Maximum miner endpoints to probe via POST /session/info-proof & /session/offer"
         required: false
-        default: "260"
+        default: "320"
 
 permissions:
   contents: write
@@ -21,7 +20,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -33,9 +32,20 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run FlopPulse collector (stdlib only)
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "scripts/package-lock.json"
+
+      - name: Install @flop-labs/sdk sr25519 verifier dependencies
+        working-directory: scripts
+        run: npm ci --no-audit --no-fund
+
+      - name: Run FlopPulse v0.3.1 collector with sr25519 verification
         env:
-          MAX_PROBES: ${{ github.event.inputs.max_probes || '260' }}
+          MAX_PROBES: ${{ github.event.inputs.max_probes || '320' }}
         run: |
           python3 scripts/collect.py \
             --seed data/seed_miners.json \
@@ -46,35 +56,40 @@ jobs:
             --probe-timeout 5.0 \
             --offer-timeout 4.5
 
-      - name: Validate generated snapshot JSON
+      - name: Validate generated snapshot, routes, and health feeds
         run: |
           python3 -c '
           import json
           from pathlib import Path
           snap = json.loads(Path("docs/data/snapshot.json").read_text(encoding="utf-8"))
+          routes = json.loads(Path("docs/data/routes.json").read_text(encoding="utf-8"))
+          health = json.loads(Path("docs/data/health.json").read_text(encoding="utf-8"))
           assert snap["schema_version"] == "1.0.0"
-          assert snap["collector"]["version"] == "0.3.0"
-          assert isinstance(snap["models"], list)
-          assert isinstance(snap["miners"], list)
+          assert snap["collector"]["version"] == "0.3.1"
+          assert "sr25519" in str(snap["collector"].get("crypto_verification") or "")
+          assert isinstance(snap["models"], list) and len(snap["models"]) >= 1
+          assert isinstance(snap["miners"], list) and len(snap["miners"]) >= 1
+          assert isinstance(routes["routes"], list)
+          assert isinstance(health["directories"], list)
           s = snap["network"]["summary"]
           print(
               "Snapshot valid:",
               snap["generated_at_utc"],
-              "miners=", len(snap["miners"]),
-              "verified=", s.get("verified_ready_miners"),
+              "crypto=", snap["collector"]["crypto_verification"],
+              "sr25519=", s.get("crypto_verified_miners"),
               "live_offer=", s.get("live_offer_available_miners"),
           )
           '
 
-      - name: Commit & push updated snapshot
+      - name: Commit & push updated feeds
         run: |
           git config user.name "floppulse-bot"
           git config user.email "floppulse-bot@users.noreply.github.com"
-          git add data/snapshot.json docs/data/snapshot.json
+          git add data/snapshot.json data/routes.json data/health.json docs/data/snapshot.json docs/data/routes.json docs/data/health.json
           if git diff --cached --quiet; then
             echo "No snapshot changes to commit."
             exit 0
           fi
           TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          git commit -m "chore(snapshot): refresh FlopPulse telemetry ${TS} [skip ci]"
+          git commit -m "chore(snapshot): refresh FlopPulse v0.3.1 telemetry ${TS} [skip ci]"
           git push

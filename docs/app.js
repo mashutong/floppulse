@@ -494,7 +494,8 @@ function renderKpis() {
     document.getElementById("meta-genesis").textContent = gen.slice(0, 10) + "…" + gen.slice(-6);
   }
 
-  // Block & Finality
+  // Block & Finality (fallback to RPC finalized_block if FLOPScan stats returns 503)
+  const rpcFinBlock = snap.network?.finalized_block;
   if (scan && scan.latest_block) {
     document.getElementById("kpi-block").textContent = "#" + fmtInt(scan.latest_block);
     const lag = scan.finality_lag_blocks != null ? scan.finality_lag_blocks + "b lag" : "";
@@ -502,6 +503,10 @@ function renderKpis() {
     document.getElementById("kpi-block-sub").textContent = [tps, lag, scan.consensus_state || ""]
       .filter(Boolean)
       .join(" · ");
+  } else if (rpcFinBlock) {
+    document.getElementById("kpi-block").textContent = "#" + fmtInt(rpcFinBlock);
+    document.getElementById("kpi-block-sub").textContent =
+      state.lang === "zh" ? "RPC Finalized · FLOPScan 503" : "RPC Finalized · FLOPScan 503";
   } else {
     document.getElementById("kpi-block").textContent = "503 Era-T";
     document.getElementById("kpi-block-sub").textContent =
@@ -510,13 +515,15 @@ function renderKpis() {
 
   // Verified Miners & Live Offers
   const verified = summary.verified_ready_miners ?? 0;
+  const cryptoOk = summary.crypto_verified_miners ?? 0;
   const liveOffer = summary.live_offer_available_miners ?? summary.active_offer_verified_miners ?? 0;
   const fullCnt = summary.live_offer_full_miners ?? 0;
+  const rlCnt = summary.live_offer_rate_limited_miners ?? 0;
   document.getElementById("kpi-verified").textContent = `${fmtInt(verified)} (${fmtInt(liveOffer)} offer)`;
   document.getElementById("kpi-verified-sub").textContent =
     state.lang === "zh"
-      ? `低押金 ≤1 FLOP: ${fmtInt(summary.starter_safe_verified_miners)} · 503 满载: ${fmtInt(fullCnt)} 台`
-      : `Low ≤1 FLOP: ${fmtInt(summary.starter_safe_verified_miners)} · 503 FULL: ${fmtInt(fullCnt)}`;
+      ? `sr25519 验签: ${fmtInt(cryptoOk)} · 503 满载: ${fmtInt(fullCnt)}${rlCnt ? ` · 429 限流: ${fmtInt(rlCnt)}` : ""}`
+      : `sr25519: ${fmtInt(cryptoOk)} · 503 FULL: ${fmtInt(fullCnt)}${rlCnt ? ` · 429: ${fmtInt(rlCnt)}` : ""}`;
 
   // Supply vs Demand
   if (scan && scan.registered_miners != null) {
@@ -588,13 +595,13 @@ function renderGasRadar() {
     multVal.textContent = `${mult.toFixed(2)}×`;
     multSub.textContent =
       state.lang === "zh"
-        ? `RPC 实测 (${gas.latency_ms != null ? Math.round(gas.latency_ms) + "ms" : "live"}) · <20× 绿 / 20–150× 黄 / >150× 红`
-        : `Live RPC (${gas.latency_ms != null ? Math.round(gas.latency_ms) + "ms" : "live"}) · <20× low / 20–150× elev / >150× high`;
+        ? `RPC 实测 (${gas.latency_ms != null ? Math.round(gas.latency_ms) + "ms" : "live"}) · <15× 绿 / 15–50× 黄 / >50× 红 (SDK 拒单)`
+        : `Live RPC (${gas.latency_ms != null ? Math.round(gas.latency_ms) + "ms" : "live"}) · <15× low / 15–50× elev / >50× SDK cap`;
 
     const tierMap = {
-      low: { cls: "badge-emerald", zh: "LOW (<20×)", en: "LOW (<20×)" },
-      elevated: { cls: "badge-amber", zh: "ELEVATED (20–150×)", en: "ELEVATED (20–150×)" },
-      congested: { cls: "badge-crimson", zh: "CONGESTED (>150×)", en: "CONGESTED (>150×)" },
+      low: { cls: "badge-emerald", zh: "LOW (<15×)", en: "LOW (<15×)" },
+      elevated: { cls: "badge-amber", zh: "ELEVATED (15–50×)", en: "ELEVATED (15–50×)" },
+      congested: { cls: "badge-crimson", zh: "SDK BLOCKED (>50×)", en: "SDK BLOCKED (>50×)" },
       unknown: { cls: "badge-neutral", zh: "UNKNOWN", en: "UNKNOWN" },
     };
     const tm = tierMap[tier] || tierMap.unknown;
@@ -608,8 +615,8 @@ function renderGasRadar() {
 
     const winMap = {
       low: { cls: "badge-emerald", zh: "绿灯 · 低费率窗口", en: "GREEN · Low Fee Window" },
-      elevated: { cls: "badge-amber", zh: "黄灯 · 费率抬升", en: "AMBER · Elevated Gas" },
-      congested: { cls: "badge-crimson", zh: "红灯 · 拥堵避让期", en: "RED · Congested Backoff" },
+      elevated: { cls: "badge-amber", zh: "黄灯 · 逼近 50× 上限", en: "AMBER · Near 50× Ceiling" },
+      congested: { cls: "badge-crimson", zh: "红灯 · 超 50× SDK 拒单", en: "RED · >50× SDK Refuses" },
       unknown: { cls: "badge-neutral", zh: "未知", en: "UNKNOWN" },
     };
     const wm = winMap[tier] || winMap.unknown;
@@ -621,10 +628,10 @@ function renderGasRadar() {
     feesVal.textContent = `open ≈${openFee} · settle ≈${settleFee} FLOP`;
     feesSub.textContent =
       state.lang === "zh"
-        ? `按 1014047 实证系数估算 (open≈0.01107×, settle≈0.0103×, timeout≈${
+        ? `Runtime 1014049 (100× 链顶 / 50× SDK 上限 · timeout≈${
             gas.est_timeout_fee_flop != null ? Number(gas.est_timeout_fee_flop).toFixed(3) : "--"
           } FLOP)`
-        : `Est. 1014047 coefficients (open≈0.01107×, settle≈0.0103×, timeout≈${
+        : `Runtime 1014049 (100× cap / 50× SDK ceiling · timeout≈${
             gas.est_timeout_fee_flop != null ? Number(gas.est_timeout_fee_flop).toFixed(3) : "--"
           } FLOP)`;
   } else {
@@ -866,7 +873,12 @@ function renderMinersTable() {
     if (probe.verified) {
       const lat = probe.latency_ms != null ? `${Math.round(probe.latency_ms)}ms` : "--";
       const ver = probe.image_version ? ` · v${escapeHtml(probe.image_version)}` : "";
-      proofHtml = `<span class="badge badge-emerald">VERIFIED ${lat}</span><div class="endpoint-sub">200 OK${ver}</div>`;
+      const isCrypto = probe.crypto_verified === true;
+      const badgeCls = isCrypto ? "badge-emerald" : "badge-amber";
+      const badgeLbl = isCrypto ? `sr25519 OK ${lat}` : `FORMAT ONLY ${lat}`;
+      proofHtml = `<span class="badge ${badgeCls}">${badgeLbl}</span><div class="endpoint-sub">${
+        isCrypto ? "sr25519 verified" : "sig unchecked"
+      }${ver}</div>`;
     } else if (probe.probed) {
       proofHtml = `<span class="badge badge-crimson">FAIL</span><div class="endpoint-sub">${escapeHtml(
         probe.error || "unreachable"
@@ -878,7 +890,13 @@ function renderMinersTable() {
     // Live Offer & G_n/FLOP column
     let escrowHtml = "";
     const gnIdx = m.gn_per_flop_index != null ? `${m.gn_per_flop_index} G_n/FLOP` : "";
-    const durTag = m.max_duration_seconds ? `${m.max_duration_seconds}s` : "";
+    const durTag = op?.max_duration_blocks
+      ? `${op.max_duration_blocks} blk`
+      : m.max_duration_blocks
+        ? `${m.max_duration_blocks} blk`
+        : m.max_duration_seconds
+          ? `${m.max_duration_seconds}s`
+          : "";
     const subParts = [gnIdx, durTag].filter(Boolean).join(" · ");
 
     if (m.dust_quote_warning || op?.status === "dust_quote") {
@@ -890,9 +908,22 @@ function renderMinersTable() {
       const refPrice = m.min_escrow_flop != null ? ` · ref ${fmtFlop(m.min_escrow_flop)} FLOP` : "";
       escrowHtml = `<span class="badge badge-crimson">503 FULL (${state.lang === "zh" ? "满载" : "No Slots"})</span>
         <div class="endpoint-sub">no free capacity${escapeHtml(refPrice)}</div>`;
+    } else if (op?.status === "rate_limited") {
+      escrowHtml = `<span class="badge badge-amber">429 RATE LIMIT</span>
+        <div class="endpoint-sub">${state.lang === "zh" ? "接口限流（非满载）" : "HTTP 429 rate limited"}</div>`;
+    } else if (op?.status === "service_unavailable") {
+      escrowHtml = `<span class="badge badge-amber">503 UNAVAIL</span>
+        <div class="endpoint-sub">${state.lang === "zh" ? "维护/网关 503（非满载）" : "503 maint/proxy"}</div>`;
+    } else if (op?.status === "expired_offer") {
+      escrowHtml = `<span class="badge badge-crimson">EXPIRED OFFER</span>
+        <div class="endpoint-sub">${state.lang === "zh" ? "报价已过终局块高" : "expiry <= finalized block"}</div>`;
+    } else if (op?.status === "invalid_signature") {
+      escrowHtml = `<span class="badge badge-crimson">BAD OFFER SIG</span>
+        <div class="endpoint-sub">${state.lang === "zh" ? "报价 sr25519 验签失败" : "sr25519 verify failed"}</div>`;
     } else if (op?.status === "available") {
       const cls = m.starter_safe ? "badge-emerald" : "badge-cobalt";
-      escrowHtml = `<span class="badge ${cls}">${fmtFlop(m.min_escrow_flop)} FLOP · LIVE OFFER</span>
+      const sigTag = op.crypto_verified === true ? "sr25519 OFFER" : "LIVE OFFER";
+      escrowHtml = `<span class="badge ${cls}">${fmtFlop(m.min_escrow_flop)} FLOP · ${sigTag}</span>
         <div class="endpoint-sub">${escapeHtml(subParts || "signed quote ok")}</div>`;
     } else if (m.min_escrow_flop != null) {
       const cls = m.starter_safe ? "badge-emerald" : "badge-amber";
@@ -1644,15 +1675,20 @@ function renderSecurityAndDiagnostics() {
 
   const items = [];
   const summary = state.snapshot?.network?.summary || {};
+  const collector = state.snapshot?.collector || {};
   items.push({
-    name: "live_offer_prober (POST /session/offer)",
+    name: `crypto_verifier & live_offer_prober (${collector.crypto_verification || "unknown"})`,
     status: (summary.live_offer_available_miners || 0) > 0 ? "ok" : "degraded",
-    detail: `avail=${fmtInt(summary.live_offer_available_miners)} · full(503)=${fmtInt(
+    detail: `sr25519=${fmtInt(summary.crypto_verified_miners)}/${fmtInt(
+      summary.probed_direct_miners
+    )} · avail=${fmtInt(summary.live_offer_available_miners)} · full=${fmtInt(
       summary.live_offer_full_miners
-    )} · dust=${fmtInt(summary.live_offer_dust_miners)} · escrow_known=${fmtInt(
-      summary.escrow_known_verified_miners
-    )}/${fmtInt(summary.verified_ready_miners)}`,
-    error: null,
+    )} · 429=${fmtInt(summary.live_offer_rate_limited_miners || 0)} · 503_maint=${fmtInt(
+      summary.live_offer_service_unavailable_miners || 0
+    )} · expired=${fmtInt(summary.live_offer_expired_miners || 0)} · bad_sig=${fmtInt(
+      summary.live_offer_invalid_sig_miners || 0
+    )} · dust=${fmtInt(summary.live_offer_dust_miners)}`,
+    error: collector.crypto_verification_error || null,
   });
 
   const sh = state.snapshot?.source_health || {};
@@ -1666,10 +1702,20 @@ function renderSecurityAndDiagnostics() {
     });
   });
   (state.snapshot?.directories || []).forEach((d) => {
+    const budgetPart =
+      d.probed_endpoints != null
+        ? ` · raw=${fmtInt(d.raw_rows ?? d.discovered_endpoints)} · probed=${fmtInt(
+            d.probed_endpoints
+          )} (skipped=${fmtInt(d.budget_skipped_endpoints ?? 0)}) · sr25519=${fmtInt(
+            d.crypto_verified_endpoints ?? d.verified_endpoints ?? 0
+          )} · offer=${fmtInt(d.offer_available_endpoints ?? 0)}`
+        : "";
     items.push({
       name: d.name,
       status: d.status,
-      detail: `HTTP ${d.http_status ?? "ERR"} · ${d.latency_ms ?? "--"}ms · ${fmtInt(d.discovered_endpoints)} endpoints`,
+      detail: `HTTP ${d.http_status ?? "ERR"} · ${d.latency_ms ?? "--"}ms · ${fmtInt(
+        d.discovered_endpoints
+      )} discovered${budgetPart}`,
       error: d.error,
     });
   });
