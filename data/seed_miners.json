@@ -109,6 +109,13 @@
       "model": "qwen/qwen3-4b",
       "source": "operator-pr",
       "operator": "silknodes"
+    },
+    {
+      "endpoint": "https://gpu-node.tail4ed740.ts.net",
+      "miner": "5FWjvohLdQ8yWtDq2UUgiqqA1HLzzYH6sW95uBJ7GzPGrFoa",
+      "model": "qwen/qwen3-8b",
+      "source": "operator-pr",
+      "operator": "dtmvycmcsd-code"
     }
   ],
   "anti_scam": {
