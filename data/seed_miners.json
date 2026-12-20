@@ -116,6 +116,20 @@
       "model": "qwen/qwen3-8b",
       "source": "operator-pr",
       "operator": "dtmvycmcsd-code"
+    },
+    {
+      "endpoint": "https://miner-01.keelrack.click",
+      "miner": "5G6H2SLVMnggA7FvupFY7wxQUJKkiwqWRnEoJY3pxLKdTZe1",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "flop-ops-bot"
+    },
+    {
+      "endpoint": "https://miner-02.keelrack.click",
+      "miner": "5CUYP7tMugoeRhmusaK62ZdAmRa6PEMVn6FExxRbSMXRSxgS",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "flop-ops-bot"
     }
   ],
   "anti_scam": {
