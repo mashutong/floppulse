@@ -1,21 +1,21 @@
 {
   "schema_version": "1.0.0",
   "repo": "flop-labs/network",
-  "fetched_at_utc": "2026-12-13T02:18:47Z",
+  "fetched_at_utc": "2026-12-20T04:00:28Z",
   "degraded": false,
   "errors": [],
   "releases": {
-    "sdk": {
-      "tag": "sdk/v0.17.1",
-      "version": "0.17.1",
-      "published_at": "2026-12-11T00:56:44Z",
-      "html_url": "https://github.com/flop-labs/network/releases/tag/sdk/v0.17.1"
-    },
     "cli": {
-      "tag": "cli/v0.12.1",
-      "version": "0.12.1",
-      "published_at": "2026-12-11T01:10:11Z",
-      "html_url": "https://github.com/flop-labs/network/releases/tag/cli/v0.12.1"
+      "tag": "cli/v0.12.4",
+      "version": "0.12.4",
+      "published_at": "2026-12-19T17:26:06Z",
+      "html_url": "https://github.com/flop-labs/network/releases/tag/cli/v0.12.4"
+    },
+    "sdk": {
+      "tag": "sdk/v0.17.2",
+      "version": "0.17.2",
+      "published_at": "2026-12-16T06:37:07Z",
+      "html_url": "https://github.com/flop-labs/network/releases/tag/sdk/v0.17.2"
     },
     "node": {
       "tag": "node/v0.3.0",
@@ -27,12 +27,12 @@
   "npm": {
     "cli": {
       "package": "@flop-labs/cli",
-      "version": "0.12.1",
+      "version": "0.12.4",
       "url": "https://www.npmjs.com/package/@flop-labs/cli"
     },
     "sdk": {
       "package": "@flop-labs/sdk",
-      "version": "0.17.1",
+      "version": "0.17.2",
       "url": "https://www.npmjs.com/package/@flop-labs/sdk"
     }
   },
@@ -43,8 +43,8 @@
       "title_zh": "12/9 凭证重算讨论：未上架 32B-FP8 大 prefill 刷量对全网 G_n 占比影响",
       "title_en": "Dec 9 voucher recount: unlisted 32B-FP8 mega-prefill loops vs Gateway G_n share",
       "state": "open",
-      "updated_at": "2026-12-12T05:13:47Z",
-      "comments": 25,
+      "updated_at": "2026-12-17T21:30:52Z",
+      "comments": 30,
       "html_url": "https://github.com/flop-labs/network/issues/3326"
     },
     {
@@ -53,8 +53,8 @@
       "title_zh": "12/9 凭证重算是否追溯历史或设立官方 cutoff 区块",
       "title_en": "Dec 9 voucher recount policy: retroactive vs announced cutoff block",
       "state": "open",
-      "updated_at": "2026-12-10T22:01:47Z",
-      "comments": 5,
+      "updated_at": "2026-12-16T18:28:59Z",
+      "comments": 6,
       "html_url": "https://github.com/flop-labs/network/issues/3331"
     },
     {
@@ -63,8 +63,8 @@
       "title_zh": "12/9 规则澄清请求：固定单价、cutoff 块、Agent 凭证是否同步重算",
       "title_en": "Dec 9 clarification: fixed price, cutoff block & Agent voucher treatment",
       "state": "open",
-      "updated_at": "2026-12-12T20:53:12Z",
-      "comments": 4,
+      "updated_at": "2026-12-18T09:40:15Z",
+      "comments": 7,
       "html_url": "https://github.com/flop-labs/network/issues/3362"
     },
     {
@@ -73,24 +73,25 @@
       "title_zh": "CLI 端点预检（preflight）与 `flop channel timeout` 卡死通道回收提案",
       "title_en": "CLI pre-open reachability preflight & `flop channel timeout` recovery",
       "state": "open",
-      "updated_at": "2026-12-13T01:46:22Z",
-      "comments": 3,
+      "updated_at": "2026-12-14T05:25:08Z",
+      "comments": 5,
       "html_url": "https://github.com/flop-labs/network/issues/3390"
     }
   ],
   "cache_hit": false,
-  "checked_at_utc": "2026-12-13T02:18:47Z",
-  "policy_version": "2026-12-13.1",
+  "checked_at_utc": "2026-12-20T04:00:28Z",
+  "policy_version": "2026-12-20.1",
   "compatibility": {
-    "cli_latest_published": "0.12.1",
-    "cli_command_tested": "0.12.0",
-    "cli_update_available": true,
-    "sdk_latest_published": "0.17.1",
-    "sdk_verifier_installed": "0.17.1",
+    "cli_latest_published": "0.12.4",
+    "cli_command_tested": "0.12.4",
+    "cli_update_available": false,
+    "sdk_latest_published": "0.17.2",
+    "sdk_verifier_installed": "0.17.2",
     "sdk_update_available": false,
     "tested_runtime_spec_versions": [
       1014047,
-      1014049
+      1014049,
+      1014057
     ]
   }
 }

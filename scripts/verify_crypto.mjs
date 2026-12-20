@@ -9,9 +9,18 @@
  * so the Python collector can enforce cross-artifact identity consistency strictly.
  */
 
+import { createRequire } from "node:module";
 import { ready, sessionOfferMessage, verify } from "@flop-labs/sdk/compute-channel/offer-crypto";
 import { hexToU8a, isHex, u8aConcat, u8aToHex } from "@polkadot/util";
 import { blake2AsU8a, decodeAddress, encodeAddress, sr25519Verify } from "@polkadot/util-crypto";
+
+const require = createRequire(import.meta.url);
+let INSTALLED_SDK_VERSION = "0.17.2";
+try {
+  INSTALLED_SDK_VERSION = require("@flop-labs/sdk/package.json")?.version || "0.17.2";
+} catch {
+  INSTALLED_SDK_VERSION = "0.17.2";
+}
 
 const SESSION_INFO_DOMAIN = "flop-session-info-v1";
 const SESSION_INFO_V2_DOMAIN = "flop-session-info-v2";
@@ -393,7 +402,7 @@ async function main() {
   process.stdout.write(
     JSON.stringify({
       ok: true,
-      sdk_version: "0.17.1",
+      sdk_version: INSTALLED_SDK_VERSION,
       info_proofs: infoResults,
       offers: offerResults,
     }) + "\n"

@@ -43,7 +43,7 @@ jobs:
         working-directory: scripts
         run: npm ci --no-audit --no-fund
 
-      - name: Run FlopPulse v0.3.2 collector with sr25519 verification
+      - name: Run FlopPulse v0.3.3 collector with sr25519 verification
         env:
           MAX_PROBES: ${{ github.event.inputs.max_probes || '320' }}
         run: |
@@ -67,7 +67,7 @@ jobs:
           health = json.loads(Path("docs/data/health.json").read_text(encoding="utf-8"))
           manifest = json.loads(Path("docs/data/manifest.json").read_text(encoding="utf-8"))
           assert snap["schema_version"] == "1.1.0"
-          assert snap["collector"]["version"] == "0.3.2"
+          assert snap["collector"]["version"] == "0.3.3"
           assert "sr25519" in str(snap["collector"].get("crypto_verification") or "")
           assert isinstance(snap["models"], list) and len(snap["models"]) >= 1
           assert isinstance(snap["miners"], list) and len(snap["miners"]) >= 1
@@ -96,5 +96,5 @@ jobs:
             exit 0
           fi
           TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          git commit -m "chore(snapshot): refresh FlopPulse v0.3.2 fallback telemetry ${TS} [skip ci]"
+          git commit -m "chore(snapshot): refresh FlopPulse v0.3.3 fallback telemetry ${TS} [skip ci]"
           git push

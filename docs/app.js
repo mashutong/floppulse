@@ -1,4 +1,4 @@
-/* FlopPulse v0.3.2 Frontend Engine — Vanilla JS (Zero Dependencies, XSS-Safe, R2 Auto-Poll) */
+/* FlopPulse v0.3.3 Frontend Engine — Vanilla JS (Zero Dependencies, XSS-Safe, R2 Auto-Poll) */
 "use strict";
 
 const GATEWAY_MODELS_URL = "https://gateway.testnet.flop.network/v1/models";
@@ -31,7 +31,7 @@ const I18N = {
     scamBannerText:
       "无主网 $FLOP 代币、无官方 Discord/TG/Reddit；严防 Solana 假币 HwCG1Jr...pump / NyHj4o7...pump，并严禁向任何第三方派单/代理钓鱼站提交矿工私钥！",
     scamCheckBtn: "核验域名 / 合约",
-    brandSub: "FLOP Testnet v0.3.2 实时 Offer 路由与官方变更雷达",
+    brandSub: "FLOP Testnet v0.3.3 实时 Offer 路由与官方变更雷达",
     navGas: "Gas 冲击雷达",
     navRouter: "实时 Offer 路由",
     navCrowding: "模型权重雷达",
@@ -41,7 +41,7 @@ const I18N = {
     btnLiveRefresh: "实时刷新",
     heroTitle: "FLOP Testnet 实时 Offer 报价路由与 12/9 算力效率指挥台",
     heroLead:
-      "v0.3.2 升级同块终局 RPC 锚定、严格 sr25519 跨工件身份一致校验、Cloudflare R2 独立数据面 60s 自动轮询与官方版本/议题变更雷达；未通过全链路校验或已过期的节点一律禁发支付命令。",
+      "v0.3.3 适配链上 Runtime 1014057、@flop-labs/sdk@0.17.2 与 CLI 0.12.4（--quote 预检），内置同块终局 RPC 锚定、严格 sr25519 跨工件身份核验、Cloudflare R2 独立数据面 60s 轮询及三级模型目录容灾。",
     snapshotTimeLabel: "快照时间 (UTC):",
     genesisLabel: "创世哈希:",
     kpiBlock: "终局区块 / Runtime",
@@ -76,6 +76,7 @@ const I18N = {
     chipSettled: "有 24h 链上成交",
     cmdBuilderTitle: "CLI 生成器 (仅对 route_eligible 节点签发 --via offer):",
     cmdNewWallet: "新钱包破冰 (--new-wallet)",
+    cmdQuoteOnly: "免签名费用预检 (--quote · CLI ≥0.12.3)",
     cmdMaxFlop: "自定义 --max-flop (留空按实时报价):",
     d0403Hint: "安全门控：仅通过 sr25519 + 跨工件身份一致 + 未过期校验的节点允许复制 CLI；超 8 分钟报价自动降级防误付",
     thScore: "健康分",
@@ -115,7 +116,7 @@ const I18N = {
     vsimMEfficiency: "每 1 FLOP 押金买到的算力",
     vsimMVs25: "对比 2.50 FLOP 高押金节点效率",
     vsimFootnote:
-      "口径说明：在 2e-8 FLOP/G_n 参考价下，0.50 FLOP 已对应 25M G_n 上限；相同算力下多付 1.0–2.5 FLOP 不会增加任何 Voucher（除非用更高成功率/吞吐换取）。最终 fixed_price、Agent 追溯范围与 prefill/cache 计量待 flop-labs/network#3362 官方定稿。",
+      "口径说明：自 12 月 16 日 Runtime 1014057（区块 #1,500,044）起，链上已按 Agent = G_n × 2.0e-8、Miner = G_n × 1.7e-8 实时签发 Voucher（0.50 FLOP 对应 25M G_n 上限；相同算力下高押金不会多拿 Voucher）。历史会话重算 cutoff 与超大 prefill 上限仍待 #3326 / #3331 / #3362 定稿。",
     minerDec9RiskBanner:
       "12/9 风险警示：目前测试网 ~216 个私密未公开 32B-FP8 集群占据全网 97.1% 原始 G_n，叠加新规追溯重算与 2 小时 TOPLOC 100% 罚没红线；下列 H100e 均分模型仅作理论门控参考，云端租卡前务必等待反刷量补丁与最终规则落地！",
     lblPreset: "硬件预设（含 @mycndota A4000/A6000 实测；严格区分 NVIDIA vs AMD）",
@@ -182,7 +183,7 @@ const I18N = {
     scamBannerText:
       "NO mainnet $FLOP token & NO official Discord/TG/Reddit. Beware fake Solana tokens HwCG1Jr...pump / NyHj4o7...pump AND third-party order-referral/proxy phishing sites asking miners for private keys!",
     scamCheckBtn: "Verify Domain / Token",
-    brandSub: "FLOP Testnet v0.3.2 Live Offer Router & Official Change Radar",
+    brandSub: "FLOP Testnet v0.3.3 Live Offer Router & Official Change Radar",
     navGas: "Gas Radar",
     navRouter: "Live Offer Router",
     navCrowding: "Model Weights",
@@ -192,7 +193,7 @@ const I18N = {
     btnLiveRefresh: "Refresh Live",
     heroTitle: "FLOP Testnet Live Offer Router & Dec 9 Compute Efficiency Desk",
     heroLead:
-      "v0.3.2 enforces same-block finalized RPC pinning, strict sr25519 cross-artifact identity binding, Cloudflare R2 live feeds with 60s auto-polling, and a read-only official release/issue radar. Payment commands are blocked on any unverified, mismatched, full, or stale node.",
+      "v0.3.3 aligns with chain Runtime 1014057, @flop-labs/sdk@0.17.2, and CLI 0.12.4 (--quote preflight), enforcing same-block finalized RPC pinning, strict sr25519 cross-artifact identity binding, Cloudflare R2 60s auto-polling, and 3-tier model catalog resilience.",
     snapshotTimeLabel: "Snapshot (UTC):",
     genesisLabel: "Genesis Hash:",
     kpiBlock: "Finalized Block / Runtime",
@@ -227,6 +228,7 @@ const I18N = {
     chipSettled: "Has 24h Settlements",
     cmdBuilderTitle: "CLI Builder (strict --via offer on route_eligible nodes only):",
     cmdNewWallet: "Starter Bootstrap (--new-wallet)",
+    cmdQuoteOnly: "Dry-run Cost Quote (--quote · CLI ≥0.12.3)",
     cmdMaxFlop: "Custom --max-flop (blank = live quote):",
     d0403Hint: "Safety gate: Copy CLI is enabled ONLY for sr25519 + cross-artifact matched + unexpired offers; quotes >8m auto-degrade to STALE",
     thScore: "Score",
@@ -266,7 +268,7 @@ const I18N = {
     vsimMEfficiency: "Compute Bought per 1 FLOP Escrow",
     vsimMVs25: "Efficiency vs 2.50 FLOP Offer",
     vsimFootnote:
-      "Note: at 2e-8 FLOP/G_n, a 0.50 FLOP escrow already caps at 25M G_n — paying 1.0–2.5 FLOP for the same compute yields zero extra vouchers unless reliability/throughput justifies it. Final fixed_price, Agent retroactive scope & prefill/cache rules are pending flop-labs/network#3362.",
+      "Note: since Dec 16 Runtime 1014057 (block #1,500,044), vouchers issue live on-chain at Agent = G_n × 2.0e-8 and Miner = G_n × 1.7e-8 (0.50 FLOP caps at 25M G_n; higher escrow yields zero extra vouchers for equal compute). Historical cutoff & mega-prefill limits remain open in #3326 / #3331 / #3362.",
     minerDec9RiskBanner:
       "Dec 9 Risk Alert: ~216 unlisted private 32B-FP8 nodes currently generate 97.1% of raw testnet G_n amid pending retroactive rule clarifications and 100% TOPLOC slashing. Treat the H100e equal-pool calculator below as theoretical reference only before renting cloud GPUs.",
     lblPreset: "Hardware Preset (incl. @mycndota A4000/A6000; NVIDIA vs AMD ROCm)",
@@ -521,7 +523,7 @@ function renderDataSourceBadge() {
   }
   const modeBadge = document.getElementById("collector-mode-badge");
   if (modeBadge) {
-    const ver = state.snapshot?.collector?.version || "0.3.2";
+    const ver = state.snapshot?.collector?.version || "0.3.3";
     modeBadge.textContent =
       state.dataSource === "r2"
         ? `R2 Live Collector · v${ver}`
@@ -649,19 +651,31 @@ function renderKpis() {
   // Faucet 24h Burn
   if (faucet) {
     document.getElementById("kpi-faucet").textContent = (faucet.daily_utilization_pct ?? 0).toFixed(2) + "%";
+    const heldTag = faucet.signing_held ? (state.lang === "zh" ? " · 暂停签名" : " · HELD") : "";
     document.getElementById("kpi-faucet-sub").textContent = `${fmtCompact(
       faucet.daily_used_flop
-    )} / ${fmtCompact(faucet.daily_limit_flop)} FLOP`;
+    )} / ${fmtCompact(faucet.daily_limit_flop)} FLOP${heldTag}`;
 
     const spStatus = faucet.miner_sponsor_status || "--";
-    document.getElementById("kpi-sponsor").textContent = faucet.miner_sponsor_auto_open
-      ? state.lang === "zh"
-        ? "OPEN (开放)"
-        : "OPEN"
-      : spStatus;
-    document.getElementById("kpi-sponsor-sub").textContent = `Active ${fmtInt(
-      faucet.miner_sponsor_active
-    )} · Auto ${fmtInt(faucet.miner_sponsor_auto_uncalibrated)}/${fmtInt(faucet.miner_sponsor_auto_max)}`;
+    if (faucet.miner_sponsor_auto_open) {
+      document.getElementById("kpi-sponsor").textContent = state.lang === "zh" ? "OPEN (开放)" : "OPEN";
+    } else if (faucet.miner_sponsor_reason === "sponsor_unavailable" || spStatus === "unknown") {
+      document.getElementById("kpi-sponsor").textContent = state.lang === "zh" ? "PAUSED (暂不可用)" : "UNAVAILABLE";
+    } else {
+      document.getElementById("kpi-sponsor").textContent = spStatus;
+    }
+    if (faucet.miner_sponsor_active != null || faucet.miner_sponsor_auto_max != null) {
+      document.getElementById("kpi-sponsor-sub").textContent = `Active ${fmtInt(
+        faucet.miner_sponsor_active
+      )} · Auto ${fmtInt(faucet.miner_sponsor_auto_uncalibrated)}/${fmtInt(faucet.miner_sponsor_auto_max)}`;
+    } else {
+      const grantStr = faucet.agent_initial_grant_flop || 5;
+      const capStr = faucet.agent_rolling_24h_cap_flop || 100;
+      document.getElementById("kpi-sponsor-sub").textContent =
+        state.lang === "zh"
+          ? `Agent 首领 ${grantStr} / 24h 上限 ${capStr} FLOP`
+          : `Agent grant ${grantStr} / 24h cap ${capStr} FLOP`;
+    }
   }
 
   const rc = snap.roi_constants;
@@ -723,13 +737,14 @@ function renderGasRadar() {
 
     const openFee = gas.est_open_channel_fee_flop != null ? Number(gas.est_open_channel_fee_flop).toFixed(3) : "--";
     const settleFee = gas.est_settle_fee_flop != null ? Number(gas.est_settle_fee_flop).toFixed(3) : "--";
+    const liveSpec = snap.network?.runtime?.spec_version || 1014057;
     feesVal.textContent = `open ≈${openFee} · settle ≈${settleFee} FLOP`;
     feesSub.textContent =
       state.lang === "zh"
-        ? `Runtime 1014049 (100× 链顶 / 50× SDK 上限 · timeout≈${
+        ? `Runtime ${liveSpec} (100× 链顶 / 50× SDK 上限 · timeout≈${
             gas.est_timeout_fee_flop != null ? Number(gas.est_timeout_fee_flop).toFixed(3) : "--"
           } FLOP)`
-        : `Runtime 1014049 (100× cap / 50× SDK ceiling · timeout≈${
+        : `Runtime ${liveSpec} (100× cap / 50× SDK ceiling · timeout≈${
             gas.est_timeout_fee_flop != null ? Number(gas.est_timeout_fee_flop).toFixed(3) : "--"
           } FLOP)`;
   } else {
@@ -817,6 +832,7 @@ function buildDynamicCli(miner) {
   if (!isMinerRouteEligibleNow(miner)) return null;
   if (!miner.miner || !miner.endpoint || !miner.model) return null;
   const starter = document.getElementById("cmd-starter-mode").checked;
+  const quoteOnly = document.getElementById("cmd-quote-mode")?.checked || false;
   const customRaw = document.getElementById("cmd-max-flop").value.trim();
   const customVal = customRaw ? Number(customRaw) : null;
   const rawEscrow =
@@ -838,8 +854,9 @@ function buildDynamicCli(miner) {
   const maxDuration = Number.isFinite(rawDur) && rawDur > 0 && rawDur <= 600 ? Math.round(rawDur) : 1200;
   const recTokens = Number(miner.recommended_max_tokens) || 384;
   const walletFlag = starter ? " --new-wallet" : "";
+  const quoteFlag = quoteOnly ? " --quote" : "";
   return (
-    `flop --network testnet session run${walletFlag} ` +
+    `flop --network testnet session run${walletFlag}${quoteFlag} ` +
     `--miner ${miner.miner} ` +
     `--endpoint ${miner.endpoint} ` +
     `--model ${miner.model} ` +
@@ -1952,11 +1969,11 @@ function renderUpstreamRadar() {
   const rt = state.snapshot?.network?.runtime || {};
   const headTrusted = state.snapshot?.network?.finalized_head_trusted !== false;
 
-  const cliTested = upCompat.cli_command_tested || polCompat.cli_command_tested_version || "0.12.0";
+  const cliTested = upCompat.cli_command_tested || polCompat.cli_command_tested_version || "0.12.4";
   const cliLatest = upCompat.cli_latest_published || up.npm?.cli?.version || up.releases?.cli?.version || "--";
   const cliOutdated = Boolean(upCompat.cli_update_available);
 
-  const sdkInstalled = upCompat.sdk_verifier_installed || polCompat.sdk_verifier_installed_version || "0.17.1";
+  const sdkInstalled = upCompat.sdk_verifier_installed || polCompat.sdk_verifier_installed_version || "0.17.2";
   const sdkLatest = upCompat.sdk_latest_published || up.npm?.sdk?.version || up.releases?.sdk?.version || "--";
   const sdkOutdated = Boolean(upCompat.sdk_update_available);
 
@@ -2026,7 +2043,7 @@ function renderUpstreamRadar() {
       <div class="compat-card-val">spec ${escapeHtml(specVer)}</div>
       <div class="compat-card-sub">${
         state.lang === "zh" ? "已适配版本" : "Tested specs"
-      }: <code>${escapeHtml((rt.tested_spec_versions || polCompat.tested_runtime_spec_versions || [1014047, 1014049]).join(", "))}</code></div>
+      }: <code>${escapeHtml((rt.tested_spec_versions || polCompat.tested_runtime_spec_versions || [1014047, 1014049, 1014057]).join(", "))}</code></div>
     </div>
 
     <div class="compat-card">
@@ -2142,6 +2159,7 @@ function bindEvents() {
     "filter-hide-full",
     "filter-settled-only",
     "cmd-starter-mode",
+    "cmd-quote-mode",
     "cmd-max-flop",
   ].forEach((id) => {
     const el = document.getElementById(id);

@@ -1,13 +1,13 @@
-# FlopPulse v0.3.2 — Cryptographically Verified FLOP Testnet Offer Router, R2 Data Plane & Official Change Radar
+# FlopPulse v0.3.3 — Cryptographically Verified FLOP Testnet Offer Router, R2 Data Plane & Official Change Radar
 
 [![Live Dashboard](https://img.shields.io/badge/Dashboard-mashutong.github.io%2Ffloppulse-10b981)](https://mashutong.github.io/floppulse/)
 [![manifest.json](https://img.shields.io/badge/R2%20Feed-manifest.json-2563eb)](https://floppulse-data.chsey.xyz/manifest.json)
 [![routes.json](https://img.shields.io/badge/JSON%20API-routes.json-0ea5e9)](https://floppulse-data.chsey.xyz/routes.json)
 [![upstream.json](https://img.shields.io/badge/Radar-upstream.json-6366f1)](https://floppulse-data.chsey.xyz/upstream.json)
-[![Verifier](https://img.shields.io/badge/sr25519-%40flop--labs%2Fsdk%200.17.1-f59e0b)](scripts/verify_crypto.mjs)
+[![Verifier](https://img.shields.io/badge/sr25519-%40flop--labs%2Fsdk%200.17.2-f59e0b)](scripts/verify_crypto.mjs)
 
 > **Unofficial open-source community tool for FLOP Network (`@flop_labs`).**  
-> No token, no fundraising, no wallet custody. Refreshed **every 10 minutes** into a dedicated **Cloudflare R2 data plane** (`https://floppulse-data.chsey.xyz`) by an isolated wallet-less collector (zero Git write keys on the collector host), verifying live miner endpoints with `@flop-labs/sdk@0.17.1` `sr25519` signatures, strict cross-artifact identity binding, same-block finalized Substrate RPC, and community directories from [`flop-labs/network#1884`](https://github.com/flop-labs/network/issues/1884).
+> No token, no fundraising, no wallet custody. Refreshed **every 10 minutes** into a dedicated **Cloudflare R2 data plane** (`https://floppulse-data.chsey.xyz`) by an isolated wallet-less collector (zero Git write keys on the collector host), verifying live miner endpoints with `@flop-labs/sdk@0.17.2` `sr25519` signatures, strict cross-artifact identity binding, same-block finalized Substrate RPC (`Runtime 1014057`), and community directories from [`flop-labs/network#1884`](https://github.com/flop-labs/network/issues/1884).
 
 ---
 
@@ -47,7 +47,12 @@ curl -s https://floppulse-data.chsey.xyz/health.json | jq -r '
 
 ---
 
-## What's New in v0.3.2 (Trusted Data Plane, Cloudflare R2 & Official Change Radar)
+## What's New in v0.3.3 & v0.3.2 (Runtime 1014057, Cloudflare R2 & Official Change Radar)
+
+0. **Runtime `1014057` + `@flop-labs/sdk@0.17.2` + `@flop-labs/cli@0.12.4` Alignment (`v0.3.3`)**
+   - Upgraded cryptographic verifier to `@flop-labs/sdk@0.17.2` and verified compatibility with chain Runtime `1014057` (on-chain `ledger.Issued` voucher coefficients: `Agent = G_n × 2.0e-8`, `Miner = G_n × 1.7e-8`) and `@flop-labs/cli@0.12.4` (including one-click `--quote` dry-run fee preflight in the UI).
+   - Added 3rd-tier static model catalog fallback (`static_registry_fallback`) so simultaneous Gateway `/v1/models` + FLOPScan `/api/models` 503 outages never abort snapshot refreshes while honestly reporting `source_health: degraded`.
+   - Integrated **Brilliant Nodes** H100 fleet directory (`#7`).
 
 1. **Strict Identity Binding, Cross-Artifact Verification & Unified `route_eligible` Gate**
    - Rejects `miner_matches_expected: false` immediately (`verification_tier: "identity_mismatch"`) and cross-checks `account`, `enclave_key`, `model_hash`, and `precision_code` between `POST /session/info-proof` and `POST /session/offer`.
@@ -69,7 +74,7 @@ curl -s https://floppulse-data.chsey.xyz/health.json | jq -r '
 
 ## Add Your Miner Fleet or Directory (PR Welcome)
 
-Operators already integrated include **TensorMesh**, **FlopMesh**, **TrackingPort**, **euinfer** (EU BF16 fleet), **Tayadesu**, **jiweiqi168**, **Collectif FLOP**, and **Silk Nodes**.
+Operators already integrated include **Brilliant Nodes** (H100 SXM fleet), **TensorMesh**, **FlopMesh**, **TrackingPort**, **euinfer** (EU BF16 fleet), **Tayadesu**, **jiweiqi168**, **Collectif FLOP**, and **Silk Nodes**.
 
 To list your public directory API or standalone HTTPS miner endpoints, open a PR updating [`data/seed_miners.json`](data/seed_miners.json):
 - **Directory API** (`directories[]`): public HTTPS (port 443) endpoint returning a JSON array (or `{"data": [...]}` / `{"miners": [...]}`) with `endpoint` (and optional `miner`, `model`, `minEscrowFlop`).

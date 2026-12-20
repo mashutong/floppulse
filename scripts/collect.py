@@ -33,7 +33,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-COLLECTOR_VERSION = "0.3.2"
+COLLECTOR_VERSION = "0.3.3"
 USER_AGENT = f"FlopPulse-Collector/{COLLECTOR_VERSION} (+https://github.com/mashutong/floppulse)"
 VERIFY_CRYPTO_SCRIPT = Path(__file__).resolve().parent / "verify_crypto.mjs"
 DEFAULT_POLICY_PATH = Path(__file__).resolve().parent.parent / "data" / "policy.json"
@@ -263,9 +263,9 @@ def load_policy(policy_path: Path | None = None) -> dict[str, Any]:
         "schema_version": "1.0.0",
         "policy_version": "fallback",
         "compatibility": {
-            "cli_command_tested_version": "0.12.0",
-            "sdk_verifier_installed_version": "0.17.1",
-            "tested_runtime_spec_versions": [1014047, 1014049],
+            "cli_command_tested_version": "0.12.4",
+            "sdk_verifier_installed_version": "0.17.2",
+            "tested_runtime_spec_versions": [1014047, 1014049, 1014057],
             "sdk_preopen_fee_ceiling": SDK_PREOPEN_FEE_CEILING,
             "runtime_fee_multiplier_cap": RUNTIME_FEE_MULTIPLIER_CAP,
             "gas_low_threshold": GAS_LOW_THRESHOLD,
@@ -741,14 +741,15 @@ def parse_faucet_limits(payload: Any) -> dict[str, Any] | None:
     s_val = sponsor.get("validator") if isinstance(sponsor.get("validator"), dict) else {}
     s_val_cap = s_val.get("capacity") if isinstance(s_val.get("capacity"), dict) else {}
 
-    limit_flop = _safe_float(daily.get("limitFlop")) or 11_000_000.0
+    limit_flop = _safe_float(daily.get("limitFlop")) or 55_000_000.0
     used_flop = _safe_float(daily.get("usedFlop")) or 0.0
     rem_flop = _safe_float(daily.get("remainingFlop"))
     if rem_flop is None:
         rem_flop = max(0.0, limit_flop - used_flop)
     utilization_pct = round((used_flop / limit_flop) * 100.0, 2) if limit_flop > 0 else 0.0
-    refill_cap = _safe_float(agent.get("rolling24HourCapFlop")) or 10.0
+    refill_cap = _safe_float(agent.get("rolling24HourCapFlop")) or 100.0
     max_equiv_agents = round(used_flop / refill_cap, 1) if refill_cap > 0 else None
+    agent_queue = agent.get("queue") if isinstance(agent.get("queue"), dict) else {}
 
     return {
         "as_of": payload.get("asOf"),
@@ -763,12 +764,16 @@ def parse_faucet_limits(payload: Any) -> dict[str, Any] | None:
         "daily_utilization_pct": utilization_pct,
         "max_equivalent_full_agents_24h": max_equiv_agents,
         "pending_grants": _safe_int(faucet.get("pendingGrants")),
-        "agent_initial_grant_flop": _safe_float(agent.get("grantFlop")) or 1.0,
+        "agent_initial_grant_flop": _safe_float(agent.get("grantFlop")) or 5.0,
+        "agent_refill_flop": _safe_float(agent.get("refillFlop")) or 10.0,
+        "agent_min_refill_spend_flop": _safe_float(agent.get("minimumRefillSpendFlop")),
         "agent_rolling_24h_cap_flop": refill_cap,
         "agent_rollover_requires_spend": bool(agent.get("rolloverRequiresSpend", True)),
+        "agent_queue_accepting": agent_queue.get("accepting") if "accepting" in agent_queue else None,
         "ip_grants_per_day": _safe_int(per_client.get("ipGrantsPerDay")) or 3,
         "ip_range_grants_per_day": _safe_int(per_client.get("ipRangeGrantsPerDay")) or 20,
         "miner_sponsor_status": s_miner.get("status"),
+        "miner_sponsor_reason": s_miner.get("reason"),
         "miner_sponsor_active": _safe_int(s_miner_cap.get("active")),
         "miner_sponsor_used": _safe_int(s_miner_cap.get("used")),
         "miner_sponsor_max": _safe_int(s_miner_cap.get("max")),
@@ -890,7 +895,7 @@ def build_gas_radar(
             "tier": "unknown",
             "agent_window": "unknown",
             "estimate_basis": (
-                "Runtime 1014049 (100x chain cap; @flop-labs/sdk 50x pre-open refusal ceiling). "
+                "Runtime 1014057 / 1014049 (100x chain cap; @flop-labs/sdk 50x pre-open refusal ceiling). "
                 "Empirical fee coefficients: miner_min_float=1.3058*mult, "
                 "openChannel≈0.01107*mult, settle≈0.0103*mult, timeout≈0.015*mult."
             ),
@@ -2140,15 +2145,15 @@ def build_roi_model_constants() -> dict[str, Any]:
             },
             {
                 "id": "cloud_mi300x_blocked",
-                "label_zh": "AMD MI300X (测试网 ROCm 不可运行 — 仅理论参考)",
-                "label_en": "AMD MI300X (Testnet ROCm Blocked — Ref Only)",
+                "label_zh": "AMD MI300X (cli 0.12.3 支持 declare-gpu 声明；标准矿工镜像仍限 CUDA)",
+                "label_en": "AMD MI300X (cli 0.12.3 declare-gpu supported; standard worker still CUDA)",
                 "gpu_hourly_usd": 1.9903,
                 "watchdog_hourly_usd": 0.0,
                 "gpu_count": 1,
                 "h100e_weight": 1.32,
                 "testnet_supported": False,
-                "note_zh": "官方矿工镜像强制 NVIDIA CUDA，gpus.flop.finance 标注 blocked (#296)",
-                "note_en": "Official miner pack requires NVIDIA CUDA; gpus.flop.finance marks blocked (#296)",
+                "note_zh": "cli 0.12.3 已新增 MI300X–MI355X / Gaudi 2-3 / Apple Silicon 的 declare-gpu 硬件声明，但标准 TOPLOC 矿工容器仍依赖 NVIDIA CUDA (#296)",
+                "note_en": "cli 0.12.3 added MI300X–MI355X / Gaudi / Apple Silicon declare-gpu hardware declaration, while the standard TOPLOC miner container remains NVIDIA CUDA-only (#296)",
             },
         ],
     }
@@ -2499,6 +2504,37 @@ def collect_snapshot(
                     "share_pct": 0.0,
                     "crowding_tier": "registry_direct_only",
                     "source": "flopscan_registry_fallback",
+                }
+            )
+
+    # 3rd-tier static fallback when BOTH Gateway /v1/models and FLOPScan /api/models degrade simultaneously
+    # (prevents 0-model snapshot aborts while keeping source_health honestly marked degraded).
+    if not models:
+        for slug_key, gn in sorted(
+            MODEL_GN_PER_TOKEN.items(),
+            key=lambda kv: (-kv[1], kv[0]),
+        ):
+            prec = "FP8" if slug_key.endswith("-fp8") else "BF16"
+            models.append(
+                {
+                    "id": slug_key,
+                    "name": slug_key,
+                    "registry_model": slug_key,
+                    "model_hash": None,
+                    "precision": prec,
+                    "quantization": None,
+                    "context_length": None,
+                    "miners": 0,
+                    "capacity_tpm": 0,
+                    "gn_per_token": gn,
+                    "min_vram_gb": MODEL_MIN_VRAM_GB.get(slug_key),
+                    "epoch_price_per_gflop_flop": ref_price_per_gn,
+                    "flop_per_1m_tokens": round(gn * ref_price_per_gn * 1_000_000, 4),
+                    "is_moe_low_gn": is_moe_low_gn_model(slug_key, gn, None),
+                    "recommended_max_tokens": recommended_safe_max_tokens(slug_key, gn),
+                    "share_pct": 0.0,
+                    "crowding_tier": "registry_direct_only",
+                    "source": "static_registry_fallback",
                 }
             )
 
@@ -3188,6 +3224,9 @@ def collect_snapshot(
         },
         "protocol_economics": {
             "voucher_rule_date": "2026-12-09",
+            "onchain_voucher_runtime": 1014057,
+            "onchain_agent_voucher_per_gn": 2e-8,
+            "onchain_miner_voucher_per_gn": 1.7e-8,
             "voucher_formula": "min(escrow_flop, G_n_processed * fixed_price_per_gn)",
             "epoch_price_per_gflop_flop": ref_price_per_gn,
             "dust_escrow_floor_flop": dust_floor,

@@ -502,13 +502,13 @@ class TestGasRadarAndCliUpgrade(unittest.TestCase):
                     "data": [
                         {"tag_name": "cli/v0.99.0-beta.1", "prerelease": True, "draft": False, "html_url": "https://github.com/flop-labs/network/releases/tag/cli/v0.99.0-beta.1"},
                         {"tag_name": "cli/v0.12.0", "prerelease": False, "draft": False, "published_at": "2026-12-06T00:00:00Z", "html_url": "https://github.com/flop-labs/network/releases/tag/cli/v0.12.0"},
-                        {"tag_name": "cli/v0.12.1", "prerelease": False, "draft": False, "published_at": "2026-12-10T00:00:00Z", "html_url": "https://github.com/flop-labs/network/releases/tag/cli/v0.12.1"},
-                        {"tag_name": "sdk/v0.17.1", "prerelease": False, "draft": False, "published_at": "2026-12-11T00:00:00Z", "html_url": "https://github.com/flop-labs/network/releases/tag/sdk/v0.17.1"},
+                        {"tag_name": "cli/v0.12.5", "prerelease": False, "draft": False, "published_at": "2026-12-20T00:00:00Z", "html_url": "https://github.com/flop-labs/network/releases/tag/cli/v0.12.5"},
+                        {"tag_name": "sdk/v0.17.2", "prerelease": False, "draft": False, "published_at": "2026-12-16T00:00:00Z", "html_url": "https://github.com/flop-labs/network/releases/tag/sdk/v0.17.2"},
                     ],
                     "error": None,
                 }
             if "registry.npmjs.org" in url:
-                ver = "0.12.1" if "cli" in url else "0.17.1"
+                ver = "0.12.5" if "cli" in url else "0.17.2"
                 return {"ok": True, "http_status": 200, "etag": None, "not_modified": False, "data": {"version": ver}, "error": None}
             if "/issues/" in url:
                 return {
@@ -529,9 +529,9 @@ class TestGasRadarAndCliUpgrade(unittest.TestCase):
         with mock.patch.object(collect, "http_json_request", side_effect=fake_http):
             up = collect.collect_upstream_radar(policy, state=state, force_refresh=True)
             self.assertFalse(up["cache_hit"])
-            self.assertEqual(up["releases"]["cli"]["version"], "0.12.1")  # ignored prerelease 0.99.0-beta.1!
-            self.assertEqual(up["compatibility"]["cli_latest_published"], "0.12.1")
-            self.assertEqual(up["compatibility"]["cli_command_tested"], "0.12.0")
+            self.assertEqual(up["releases"]["cli"]["version"], "0.12.5")  # ignored prerelease 0.99.0-beta.1!
+            self.assertEqual(up["compatibility"]["cli_latest_published"], "0.12.5")
+            self.assertEqual(up["compatibility"]["cli_command_tested"], "0.12.4")
             self.assertTrue(up["compatibility"]["cli_update_available"])
             self.assertEqual(len(up["issues"]), 4)
             # Ensure external malicious body is NEVER stored anywhere in upstream.json
@@ -856,11 +856,12 @@ class TestRoiParityAndDeliverables(unittest.TestCase):
         ):
             self.assertIn(key, snap)
         self.assertEqual(snap["schema_version"], "1.1.0")
-        self.assertEqual(snap["collector"]["version"], "0.3.2")
+        self.assertEqual(snap["collector"]["version"], "0.3.3")
         self.assertIsNotNone(snap.get("snapshot_id"))
         self.assertIn("sr25519", str(snap["collector"].get("crypto_verification") or ""))
         self.assertFalse(snap["collector"].get("registry_verified"))
         self.assertIn("protocol_economics", snap)
+        self.assertEqual(snap["protocol_economics"].get("onchain_voucher_runtime"), 1014057)
         self.assertIn("policy_meta", snap)
         self.assertIn("flopscan_models", snap["source_health"])
         self.assertIn("public_broker", snap["source_health"])
@@ -949,6 +950,7 @@ class TestRoiParityAndDeliverables(unittest.TestCase):
             'id="compat-strip"',
             'id="upstream-issues-grid"',
             'id="meta-data-source-badge"',
+            'id="cmd-quote-mode"',
             "2027-02-28 06:51 UTC",
             "1.3058",
         ):
@@ -976,6 +978,7 @@ class TestRoiParityAndDeliverables(unittest.TestCase):
         cli_fn_start = js_text.index("function buildDynamicCli")
         cli_fn_end = js_text.index("function sortMinersList")
         self.assertNotIn("--via auto", js_text[cli_fn_start:cli_fn_end])
+        self.assertIn("--quote", js_text[cli_fn_start:cli_fn_end])
 
         # Privacy check: zero secrets/private keys/cookies across all project text files
         pem_marker = "BEGIN [A-Z ]*" + "PRI" + "VATE KEY"
@@ -990,6 +993,63 @@ class TestRoiParityAndDeliverables(unittest.TestCase):
             self.assertNotIn(pem_marker, content)
             self.assertNotIn("ghp_", content)
             self.assertNotIn("sk-live-", content)
+
+    def test_dual_outage_third_tier_static_model_fallback_and_runtime_1014057(self) -> None:
+        policy = collect.load_policy(FLOPPULSE_ROOT / "data" / "policy.json")
+        self.assertIn(1014057, policy["compatibility"]["tested_runtime_spec_versions"])
+        self.assertEqual(policy["compatibility"]["cli_command_tested_version"], "0.12.4")
+        self.assertEqual(policy["compatibility"]["sdk_verifier_installed_version"], "0.17.2")
+
+        # Simulate BOTH gateway_models and flopscan_models returning 503 simultaneously
+        err_503 = {
+            "ok": False,
+            "http_status": 503,
+            "latency_ms": 20.0,
+            "acao": None,
+            "etag": None,
+            "not_modified": False,
+            "data": None,
+            "error": "HTTP 503: Era-T reader unavailable",
+        }
+        fake_chain = {
+            "ok": True,
+            "finalized_block": 1674000,
+            "finalized_hash": "0x" + "ab" * 32,
+            "spec_version": 1014057,
+            "spec_name": "flop-testnet",
+            "impl_version": 1,
+            "transaction_version": 2,
+            "fee_storage_response": {
+                "ok": True,
+                "http_status": 200,
+                "latency_ms": 15.0,
+                "acao": None,
+                "data": {
+                    "jsonrpc": "2.0",
+                    "id": 5,
+                    "result": "0x" + (100 * 10**18).to_bytes(16, "little").hex(),
+                },
+                "error": None,
+            },
+            "http_status": 200,
+            "latency_ms": 30.0,
+            "error": None,
+        }
+        with (
+            mock.patch.object(collect, "http_json_request", return_value=err_503),
+            mock.patch.object(collect, "fetch_chain_finalized_rpc", return_value=fake_chain),
+        ):
+            snap = collect.collect_snapshot(
+                FLOPPULSE_ROOT / "data" / "seed_miners.json",
+                policy_path=FLOPPULSE_ROOT / "data" / "policy.json",
+                skip_probes=True,
+            )
+        self.assertGreaterEqual(len(snap["models"]), 10)
+        self.assertEqual(snap["models"][0]["source"], "static_registry_fallback")
+        self.assertEqual(snap["source_health"]["gateway_models"]["status"], "degraded")
+        self.assertEqual(snap["source_health"]["flopscan_models"]["status"], "degraded")
+        self.assertEqual(snap["network"]["runtime"]["spec_version"], 1014057)
+        self.assertEqual(snap["network"]["runtime"]["compatibility"], "compatible")
 
 
 if __name__ == "__main__":

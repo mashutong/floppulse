@@ -1,13 +1,14 @@
 {
   "schema_version": "1.0.0",
-  "policy_version": "2026-12-13.1",
+  "policy_version": "2026-12-20.1",
   "notes": "Human-reviewed compatibility, routing safety, port exceptions, and whitelisted upstream trackers. External feeds MUST NEVER overwrite this file.",
   "compatibility": {
-    "cli_command_tested_version": "0.12.0",
-    "sdk_verifier_installed_version": "0.17.1",
+    "cli_command_tested_version": "0.12.4",
+    "sdk_verifier_installed_version": "0.17.2",
     "tested_runtime_spec_versions": [
       1014047,
-      1014049
+      1014049,
+      1014057
     ],
     "sdk_preopen_fee_ceiling": 50.0,
     "runtime_fee_multiplier_cap": 100.0,
