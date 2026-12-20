@@ -386,11 +386,43 @@ class TestGasRadarAndCliUpgrade(unittest.TestCase):
         self.assertIn("--max-duration 300", cmd)
         self.assertIn("--max-flop 2.5", cmd)
 
-        # Offer with max_duration_seconds == 600 is respected; > 600 uses 1200
+        # Offer with max_duration_seconds == 600 is respected; 601-1199s (e.g. 900s) is NOT inflated to 1200; >1200 caps at 1200
         offer_600 = dict(eligible_miner, max_duration_seconds=600)
         self.assertIn("--max-duration 600", collect.build_cli_command(offer_600) or "")
+        offer_900 = dict(eligible_miner, max_duration_seconds=900)
+        self.assertIn("--max-duration 900", collect.build_cli_command(offer_900) or "")
         offer_3600 = dict(eligible_miner, max_duration_seconds=3600)
         self.assertIn("--max-duration 1200", collect.build_cli_command(offer_3600) or "")
+
+        # Missing, zero, or negative duration MUST fail-closed (return None)
+        for bad_dur in (None, 0, -60):
+            no_dur = dict(eligible_miner, max_duration_seconds=bad_dur, max_duration_blocks=None)
+            self.assertIsNone(collect.build_cli_command(no_dur))
+
+        # Approved HTTPS --indexer is emitted; non-HTTPS or control-char indexer is ignored/rejected
+        cmd_idx = collect.build_cli_command(
+            eligible_miner, indexer_url="https://floppulse-indexer.chsey.xyz/"
+        )
+        self.assertIsNotNone(cmd_idx)
+        self.assertIn("--indexer https://floppulse-indexer.chsey.xyz", cmd_idx or "")
+        cmd_bad_idx = collect.build_cli_command(
+            eligible_miner, indexer_url="http://127.0.0.1:4000"
+        )
+        self.assertNotIn("--indexer", cmd_bad_idx or "")
+
+        # Shell injection hardening: CR/LF/whitespace/metacharacters in endpoint/model are rejected or POSIX-quoted
+        for inj_miner in (
+            dict(eligible_miner, endpoint="https://evil.example.org\nrm -rf /"),
+            dict(eligible_miner, endpoint="https://evil.example.org $(whoami)"),
+            dict(eligible_miner, model="qwen/qwen3-14b;id"),
+            dict(eligible_miner, miner="5FehSFGBK2de1eH6mg9my5TEoPTtw4pFKtPmjZ4BUp3V2XgG;uname"),
+        ):
+            self.assertIsNone(collect.build_cli_command(inj_miner))
+
+        special_ep_miner = dict(eligible_miner, endpoint="https://node.example.org/path'$(id)")
+        special_cmd = collect.build_cli_command(special_ep_miner)
+        self.assertIsNotNone(special_cmd)
+        self.assertIn("'https://node.example.org/path'\"'\"'$(id)'", special_cmd or "")
 
         # P0 FIX: ANY ineligible miner (no_capacity, unverified, mismatched, dust, expired, missing route_eligible)
         # MUST return None — NEVER emit --via auto!
@@ -856,7 +888,7 @@ class TestRoiParityAndDeliverables(unittest.TestCase):
         ):
             self.assertIn(key, snap)
         self.assertEqual(snap["schema_version"], "1.1.0")
-        self.assertEqual(snap["collector"]["version"], "0.3.3")
+        self.assertEqual(snap["collector"]["version"], "0.4.0")
         self.assertIsNotNone(snap.get("snapshot_id"))
         self.assertIn("sr25519", str(snap["collector"].get("crypto_verification") or ""))
         self.assertFalse(snap["collector"].get("registry_verified"))
@@ -893,13 +925,14 @@ class TestRoiParityAndDeliverables(unittest.TestCase):
             else:
                 self.assertIn("--via offer", m.get("cli_command") or "")
                 self.assertNotIn("--via auto", m.get("cli_command") or "")
-        # Compact feeds & manifest must exist and match docs/data/
-        for fname in ("routes.json", "health.json", "upstream.json", "manifest.json", "policy.json"):
+        # Compact feeds & manifest (incl. v0.4.0 catalog.json & offers.json) must exist and match docs/data/
+        for fname in ("catalog.json", "routes.json", "health.json", "offers.json", "upstream.json", "manifest.json", "policy.json"):
             p1 = FLOPPULSE_ROOT / "data" / fname
             p2 = FLOPPULSE_ROOT / "docs" / "data" / fname
             self.assertTrue(p1.exists(), f"data/{fname} must exist")
             self.assertTrue(p2.exists(), f"docs/data/{fname} must exist")
             self.assertEqual(p1.read_text(encoding="utf-8"), p2.read_text(encoding="utf-8"))
+            json.loads(p1.read_text(encoding="utf-8"), parse_constant=_reject_json_constant)
         # Per-directory pre-budget discovery vs probe counts must be present
         for d in snap["directories"]:
             self.assertIn("raw_rows", d)
@@ -914,25 +947,38 @@ class TestRoiParityAndDeliverables(unittest.TestCase):
         for f in (app_js, index_html, styles_css):
             self.assertTrue(f.exists(), f"{f} must exist")
 
-        proc = subprocess.run(
-            ["node", "--check", str(app_js)],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assertEqual(proc.returncode, 0, f"node --check failed: {proc.stderr}")
+        for js_target in (
+            app_js,
+            FLOPPULSE_ROOT / "scripts" / "verify_crypto.mjs",
+            FLOPPULSE_ROOT / "infra" / "r2-ingest-worker" / "worker.js",
+        ):
+            proc = subprocess.run(
+                ["node", "--check", str(js_target)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, f"node --check failed for {js_target}: {proc.stderr}")
 
         html_text = index_html.read_text(encoding="utf-8")
         js_text = app_js.read_text(encoding="utf-8")
         self.assertEqual(html_text.count("<h1"), 1, "index.html must contain exactly one <h1>")
+        self.assertNotIn("fonts.googleapis.com", html_text, "No third-party blocking Google Fonts allowed")
+        self.assertNotIn("Runtime 1014047", html_text, "No stale hardcoded Runtime 1014047 in initial HTML")
+        self.assertNotIn("STRONG GO", html_text, "No hardcoded STRONG GO in initial HTML without live scenario price")
 
-        # v0.2 + v0.3 frontend markers
+        # v0.2 + v0.3 + v0.4 frontend markers
         for marker in (
+            'http-equiv="Content-Security-Policy"',
+            'id="telemetry-status-banner"',
             'id="gas-radar"',
             'id="gas-mult-val"',
             'id="gas-float-val"',
             'id="broker-status-badge"',
             'id="meta-freshness-badge"',
+            'id="btn-share-filter"',
+            'id="btn-toggle-api-drawer"',
+            'id="api-drawer"',
             'id="filter-sort"',
             'id="filter-offer-only"',
             'id="filter-starter-only"',
@@ -942,6 +988,7 @@ class TestRoiParityAndDeliverables(unittest.TestCase):
             'id="count-full"',
             'id="tab-dec9"',
             'id="vsim-model"',
+            'id="vsim-role"',
             'id="vsim-escrow"',
             'id="vsim-final-val"',
             'id="miner-forceack-tip"',
@@ -951,13 +998,17 @@ class TestRoiParityAndDeliverables(unittest.TestCase):
             'id="upstream-issues-grid"',
             'id="meta-data-source-badge"',
             'id="cmd-quote-mode"',
-            "2027-02-28 06:51 UTC",
-            "1.3058",
+            'id="btn-load-full-dir"',
         ):
             with self.subTest(html_marker=marker):
                 self.assertIn(marker, html_text)
 
         for js_marker in (
+            "shellQuote",
+            "fetchTieredBundle",
+            "ensureFullSnapshotLoaded",
+            "validateManifestConsistency",
+            "hydrateFromUrlQuery",
             "renderGasRadar",
             "renderFreshnessBadge",
             "renderUpstreamRadar",
@@ -969,6 +1020,7 @@ class TestRoiParityAndDeliverables(unittest.TestCase):
             "seedLiveCountsIntoCalculators",
             "cloud_a4000_16gb",
             "--via offer",
+            "--indexer ${qIndexer}",
             "--max-tokens ${recTokens}",
             "phishing_advisories",
             "forceAck",
@@ -1050,6 +1102,51 @@ class TestRoiParityAndDeliverables(unittest.TestCase):
         self.assertEqual(snap["source_health"]["flopscan_models"]["status"], "degraded")
         self.assertEqual(snap["network"]["runtime"]["spec_version"], 1014057)
         self.assertEqual(snap["network"]["runtime"]["compatibility"], "compatible")
+
+    def test_v040_catalog_offers_feeds_and_r2_blackout_guard(self) -> None:
+        import publish_r2
+        import tempfile
+
+        snap = json.loads((FLOPPULSE_ROOT / "data" / "snapshot.json").read_text(encoding="utf-8"))
+        cat = collect.build_catalog_feed(snap)
+        self.assertEqual(cat["schema_version"], "1.2.0")
+        self.assertNotIn("miners", cat)
+        self.assertIn("models", cat)
+        self.assertIn("gas_radar", cat)
+
+        routes = collect.build_routes_feed(snap)
+        self.assertEqual(routes["schema_version"], "1.2.0")
+        if routes["routes"]:
+            self.assertIn("probe", routes["routes"][0])
+            self.assertIn("offer_probe", routes["routes"][0])
+
+        offers = collect.build_offers_feed(snap)
+        self.assertEqual(offers["schema_version"], "1.2.0")
+        self.assertIn("offers", offers)
+
+        policy = collect.load_policy(FLOPPULSE_ROOT / "data" / "policy.json")
+        manifest = collect.build_manifest(
+            snap, snapshot_id="20261220T120000Z-deadbeef", policy=policy, versioned_paths=True
+        )
+        self.assertEqual(manifest["files"]["catalog"], "snapshots/20261220T120000Z-deadbeef/catalog.json")
+        self.assertEqual(manifest["files"]["offers"], "snapshots/20261220T120000Z-deadbeef/offers.json")
+        self.assertEqual(manifest["offer_indexer_url"], "https://floppulse-indexer.chsey.xyz")
+
+        # Anti-blackout R2 publish guard: finalized_block=None must raise RuntimeError unless allow_untrusted=True
+        with tempfile.TemporaryDirectory() as td:
+            tdir = Path(td)
+            blackout_snap = dict(snap)
+            blackout_snap["network"] = dict(snap["network"], finalized_block=None, finalized_head_trusted=False)
+            (tdir / "snapshot.json").write_text(json.dumps(blackout_snap), encoding="utf-8")
+            (tdir / "routes.json").write_text(json.dumps(routes), encoding="utf-8")
+            (tdir / "health.json").write_text(json.dumps(collect.build_health_feed(blackout_snap)), encoding="utf-8")
+            with self.assertRaises(RuntimeError):
+                publish_r2.publish_directory_to_r2(
+                    tdir,
+                    ingest_url="https://example.invalid",
+                    token="dummy",
+                    policy_path=FLOPPULSE_ROOT / "data" / "policy.json",
+                )
 
 
 if __name__ == "__main__":

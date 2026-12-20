@@ -1,10 +1,10 @@
 {
   "schema_version": "1.1.0",
-  "snapshot_id": "20261220T040021Z-453ff7f4",
+  "snapshot_id": "20261220T040021Z-f4653e57",
   "generated_at_utc": "2026-12-20T04:00:21Z",
   "collector": {
     "name": "FlopPulse-Collector",
-    "version": "0.3.3",
+    "version": "0.4.0",
     "mode": "live_probe",
     "offer_probing": true,
     "crypto_verification": "sdk-0.17.2-sr25519",

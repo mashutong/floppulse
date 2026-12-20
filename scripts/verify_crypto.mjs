@@ -284,6 +284,15 @@ function verifyOfferItem(item, expectedGenesisBytes, finalizedBlock) {
   const maxTurns = offerObj.maxTurns ?? offerObj.max_turns;
   const reattestEvery = offerObj.reattestEvery ?? offerObj.reattest_every;
   const capacityHint = offerObj.capacityHint ?? offerObj.capacity_hint;
+  const rawFeeProfile = offerObj.feeProfile ?? offerObj.fee_profile;
+  const feeProfile =
+    rawFeeProfile !== undefined && rawFeeProfile !== null && Number.isSafeInteger(rawFeeProfile)
+      ? rawFeeProfile
+      : undefined;
+
+  if (offerObj.forward) {
+    return { crypto_verified: false, error: "forward_offer_not_spot" };
+  }
 
   if (
     !minerAddr ||
@@ -327,8 +336,7 @@ function verifyOfferItem(item, expectedGenesisBytes, finalizedBlock) {
     capacityHint,
     expiry,
     nonce,
-    ...(offerObj.feeProfile !== undefined ? { feeProfile: offerObj.feeProfile } : {}),
-    ...(offerObj.forward !== undefined ? { forward: offerObj.forward } : {}),
+    ...(feeProfile !== undefined ? { feeProfile } : {}),
   };
 
   const identityFields = {
@@ -359,10 +367,31 @@ function verifyOfferItem(item, expectedGenesisBytes, finalizedBlock) {
     expired = expiry <= BigInt(Math.trunc(finalizedBlock));
   }
 
+  const canonicalRow = sigOk
+    ? {
+        minerSignature: sigStr,
+        offer: {
+          miner: minerAddr,
+          modelHash: modelHashStr,
+          precision,
+          enclaveKey: enclaveKeyStr,
+          minEscrow: minEscrow.toString(),
+          maxTurns,
+          maxDuration: maxDuration.toString(),
+          reattestEvery,
+          capacityHint,
+          expiry: expiry.toString(),
+          nonce: nonce.toString(),
+          ...(feeProfile !== undefined ? { feeProfile } : {}),
+        },
+      }
+    : null;
+
   return {
     crypto_verified: sigOk,
     expired,
     ...identityFields,
+    canonical_row: canonicalRow,
     error: !sigOk ? "offer_sr25519_signature_invalid" : expired ? "offer_expired" : null,
   };
 }

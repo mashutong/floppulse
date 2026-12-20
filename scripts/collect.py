@@ -21,6 +21,7 @@ import math
 import os
 import re
 import secrets
+import shlex
 import socket
 import ssl
 import statistics
@@ -33,7 +34,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-COLLECTOR_VERSION = "0.3.3"
+COLLECTOR_VERSION = "0.4.0"
 USER_AGENT = f"FlopPulse-Collector/{COLLECTOR_VERSION} (+https://github.com/mashutong/floppulse)"
 VERIFY_CRYPTO_SCRIPT = Path(__file__).resolve().parent / "verify_crypto.mjs"
 DEFAULT_POLICY_PATH = Path(__file__).resolve().parent.parent / "data" / "policy.json"
@@ -1687,12 +1688,14 @@ def probe_miner_info_proof(
 ) -> dict[str, Any]:
     """Actively probe POST /session/info-proof with a fresh 64-char hex challenge."""
     challenge = secrets.token_hex(32)
+    checked_at = utc_now_iso()
     url = f"{endpoint}/session/info-proof"
     res = http_json_request(url, method="POST", payload={"challenge": challenge}, timeout=timeout)
 
     if not res["ok"] or not isinstance(res["data"], dict):
         return {
             "probed": True,
+            "checked_at_utc": checked_at,
             "verified": False,
             "crypto_verified": False,
             "ready": False,
@@ -1724,6 +1727,7 @@ def probe_miner_info_proof(
     format_ok = ready and genesis_match and sig_present
     out: dict[str, Any] = {
         "probed": True,
+        "checked_at_utc": checked_at,
         "verified": format_ok,
         "crypto_verified": None if format_ok else False,
         "ready": ready,
@@ -1759,6 +1763,7 @@ def probe_miner_offer(
     dust_floor_flop: float = DUST_ESCROW_FLOOR_FLOP,
 ) -> dict[str, Any]:
     """Actively probe POST /session/offer for live minEscrow, capacity, and duration limits."""
+    checked_at = utc_now_iso()
     url = f"{endpoint}/session/offer"
     res = http_json_request(url, method="POST", payload={}, timeout=timeout)
 
@@ -1767,6 +1772,7 @@ def probe_miner_offer(
         status = classify_offer_error(res.get("http_status"), err_text)
         return {
             "probed": True,
+            "checked_at_utc": checked_at,
             "status": status,
             "available": False,
             "no_capacity": status == "no_capacity",
@@ -1792,6 +1798,7 @@ def probe_miner_offer(
         status = classify_offer_error(res.get("http_status"), err_text)
         return {
             "probed": True,
+            "checked_at_utc": checked_at,
             "status": status,
             "available": False,
             "no_capacity": status == "no_capacity",
@@ -1840,6 +1847,7 @@ def probe_miner_offer(
     if min_escrow is None or min_escrow <= 0 or not sig_present:
         return {
             "probed": True,
+            "checked_at_utc": checked_at,
             "status": "invalid_signature" if not sig_present else "unavailable",
             "available": False,
             "no_capacity": False,
@@ -1862,6 +1870,7 @@ def probe_miner_offer(
     is_dust = min_escrow < dust_floor_flop
     out: dict[str, Any] = {
         "probed": True,
+        "checked_at_utc": checked_at,
         "status": "dust_quote" if is_dust else "available",
         "available": not is_dust,
         "no_capacity": False,
@@ -1949,19 +1958,69 @@ def compute_health_score(miner: dict[str, Any]) -> int:
     return max(0, min(100, round(score)))
 
 
-def build_cli_command(miner: dict[str, Any], *, starter: bool = False) -> str | None:
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
+_SAFE_MODEL_SLUG_RE = re.compile(r"^[A-Za-z0-9._:/@-]{1,160}$")
+
+
+def _shell_quote_strict(value: Any) -> str | None:
+    """POSIX-quote a CLI argument while rejecting empty values, CR/LF, and control chars."""
+    if not isinstance(value, str):
+        return None
+    s = value.strip()
+    if not s or _CONTROL_CHAR_RE.search(s):
+        return None
+    return shlex.quote(s)
+
+
+def _validate_https_indexer_url(value: Any) -> str | None:
+    """Validate human-reviewed HTTPS offer indexer base URL from policy.json."""
+    if not isinstance(value, str):
+        return None
+    s = value.strip().rstrip("/")
+    if not s or _CONTROL_CHAR_RE.search(s):
+        return None
+    parsed = urllib.parse.urlsplit(s)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        return None
+    if parsed.query or parsed.fragment:
+        return None
+    return s
+
+
+def build_cli_command(
+    miner: dict[str, Any],
+    *,
+    starter: bool = False,
+    indexer_url: str | None = None,
+    cli_max_duration: int = 1200,
+    quote_only: bool = False,
+) -> str | None:
     """Construct verified `flop` direct-session command ONLY for strictly `route_eligible` miners.
 
     Never emits `--via auto` or runnable payment commands for unverified, mismatched, full,
-    rate-limited, dust, expired, or untrusted-head endpoints.
+    rate-limited, dust, expired, missing-duration, or untrusted-head endpoints.
+    All dynamic values pass through POSIX shell quoting after rejecting CR/LF/control chars.
     """
     if miner.get("route_eligible") is not True:
         return None
-    addr = miner.get("miner")
-    ep = miner.get("endpoint")
-    model = miner.get("model")
-    if not addr or not ep or not model:
+    raw_addr = str(miner.get("miner") or "").strip()
+    raw_ep = str(miner.get("endpoint") or "").strip()
+    raw_model = str(miner.get("model") or "").strip()
+    if not raw_addr or not raw_ep or not raw_model:
         return None
+    if not SS58_RE.match(raw_addr):
+        return None
+    if not raw_ep.startswith("https://") or any(ch.isspace() for ch in raw_ep):
+        return None
+    if not _SAFE_MODEL_SLUG_RE.match(raw_model):
+        return None
+
+    q_addr = _shell_quote_strict(raw_addr)
+    q_ep = _shell_quote_strict(raw_ep)
+    q_model = _shell_quote_strict(raw_model)
+    if not q_addr or not q_ep or not q_model:
+        return None
+
     min_escrow = _safe_float(miner.get("min_escrow_flop"))
     if (
         min_escrow is None
@@ -1979,25 +2038,37 @@ def build_cli_command(miner: dict[str, Any], *, starter: bool = False) -> str | 
         max_flop = max(DUST_ESCROW_FLOOR_FLOP, min_escrow)
     max_flop_str = f"{max_flop:.2f}".rstrip("0").rstrip(".")
 
-    offer_dur = _safe_int(miner.get("max_duration_seconds"))
-    if offer_dur is not None and 0 < offer_dur <= 600:
-        max_duration = offer_dur
-    else:
-        max_duration = 1200
+    op = miner.get("offer_probe") if isinstance(miner.get("offer_probe"), dict) else {}
+    offer_dur = _safe_int(op.get("max_duration_seconds")) or _safe_int(miner.get("max_duration_seconds"))
+    if offer_dur is None:
+        dur_blocks = _safe_int(op.get("max_duration_blocks")) or _safe_int(miner.get("max_duration_blocks"))
+        if dur_blocks is not None and dur_blocks > 0:
+            offer_dur = round(dur_blocks * APPROX_BLOCK_TIME_SECONDS)
+    if offer_dur is None or offer_dur <= 0:
+        return None
+    dur_cap = max(60, _safe_int(cli_max_duration) or 1200)
+    max_duration = min(offer_dur, dur_cap)
 
-    rec_tokens = _safe_int(miner.get("recommended_max_tokens")) or recommended_safe_max_tokens(
-        model, _safe_int(miner.get("gn_per_token"))
+    rec_tokens_raw = _safe_int(miner.get("recommended_max_tokens")) or recommended_safe_max_tokens(
+        raw_model, _safe_int(miner.get("gn_per_token"))
     )
+    rec_tokens = max(16, min(4096, rec_tokens_raw))
+
+    valid_indexer = _validate_https_indexer_url(indexer_url) if indexer_url else None
+    q_indexer = _shell_quote_strict(valid_indexer) if valid_indexer else None
+
     wallet_flag = " --new-wallet" if starter else ""
+    quote_flag = " --quote" if quote_only else ""
+    indexer_flag = f" --indexer {q_indexer}" if q_indexer else ""
     return (
-        f"flop --network testnet session run{wallet_flag} "
-        f"--miner {addr} "
-        f"--endpoint {ep} "
-        f"--model {model} "
+        f"flop --network testnet session run{wallet_flag}{quote_flag} "
+        f"--miner {q_addr} "
+        f"--endpoint {q_ep} "
+        f"--model {q_model} "
         f"--max-flop {max_flop_str} "
         f"--max-tokens {rec_tokens} "
         f"--max-duration {max_duration} "
-        f"--via offer "
+        f"--via offer{indexer_flag} "
         f'--prompt "Summarize Proof of Inference in two concise sentences."'
     )
 
@@ -2227,8 +2298,66 @@ def _atomic_write_text(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+def build_catalog_feed(snapshot: dict[str, Any]) -> dict[str, Any]:
+    """Build lightweight catalog.json (~20 KB) for sub-second first paint without 1.3 MB miners array."""
+    return {
+        "schema_version": "1.2.0",
+        "snapshot_id": snapshot.get("snapshot_id"),
+        "generated_at_utc": snapshot.get("generated_at_utc"),
+        "collector": snapshot.get("collector"),
+        "policy_meta": snapshot.get("policy_meta"),
+        "protocol_economics": snapshot.get("protocol_economics"),
+        "gas_radar": snapshot.get("gas_radar"),
+        "source_health": snapshot.get("source_health"),
+        "directories": snapshot.get("directories"),
+        "network": snapshot.get("network"),
+        "models": snapshot.get("models") or [],
+        "roi_constants": snapshot.get("roi_constants") or {},
+        "anti_scam": snapshot.get("anti_scam") or {},
+    }
+
+
+def build_offers_feed(snapshot: dict[str, Any]) -> dict[str, Any]:
+    """Build signed session-offer mirror feed (offers.json) for GET /api/session-offers Worker."""
+    net = snapshot.get("network") or {}
+    trusted = bool(net.get("finalized_head_trusted", False))
+    items: list[dict[str, Any]] = []
+    if trusted:
+        for m in snapshot.get("miners") or []:
+            if m.get("route_eligible") is not True:
+                continue
+            op = m.get("offer_probe") if isinstance(m.get("offer_probe"), dict) else {}
+            row = op.get("signed_offer_row")
+            if not isinstance(row, dict) or not isinstance(row.get("offer"), dict):
+                continue
+            items.append(
+                {
+                    "endpoint": m.get("endpoint"),
+                    "miner": m.get("miner"),
+                    "model": m.get("model"),
+                    "model_hash": op.get("model_hash_hex"),
+                    "precision_code": op.get("precision_code"),
+                    "min_escrow_flop": m.get("min_escrow_flop"),
+                    "expiry_block": op.get("expiry_block"),
+                    "max_duration_blocks": op.get("max_duration_blocks"),
+                    "checked_at_utc": op.get("checked_at_utc"),
+                    "row": row,
+                }
+            )
+    return {
+        "schema_version": "1.2.0",
+        "snapshot_id": snapshot.get("snapshot_id"),
+        "generated_at_utc": snapshot.get("generated_at_utc"),
+        "finalized_block": net.get("finalized_block"),
+        "finalized_hash": net.get("finalized_hash"),
+        "finalized_head_trusted": trusted,
+        "count": len(items),
+        "offers": items,
+    }
+
+
 def build_routes_feed(snapshot: dict[str, Any]) -> dict[str, Any]:
-    """Build compact read-only routes.json feed for third-party Agents and diagnostic tools."""
+    """Build compact read-only routes.json feed for first-paint UI table and third-party Agents."""
     gas = snapshot.get("gas_radar") or {}
     net = snapshot.get("network") or {}
     rt = net.get("runtime") or {}
@@ -2238,15 +2367,65 @@ def build_routes_feed(snapshot: dict[str, Any]) -> dict[str, Any]:
         if not probe.get("verified"):
             continue
         op = m.get("offer_probe") if isinstance(m.get("offer_probe"), dict) else {}
+        onchain = m.get("onchain") if isinstance(m.get("onchain"), dict) else None
+        compact_probe = {
+            k: v
+            for k, v in {
+                "probed": bool(probe.get("probed", True)),
+                "checked_at_utc": probe.get("checked_at_utc"),
+                "verified": bool(probe.get("verified", False)),
+                "crypto_verified": probe.get("crypto_verified"),
+                "http_status": probe.get("http_status"),
+                "latency_ms": probe.get("latency_ms"),
+                "image_version": probe.get("image_version"),
+                "identity_mismatch": bool(probe.get("identity_mismatch", False)),
+                "miner_matches_expected": probe.get("miner_matches_expected"),
+                "error": probe.get("error"),
+            }.items()
+            if v is not None and v is not False
+        }
+        compact_probe["verified"] = bool(probe.get("verified", False))
+        if probe.get("crypto_verified") is False:
+            compact_probe["crypto_verified"] = False
+        if probe.get("miner_matches_expected") is False:
+            compact_probe["miner_matches_expected"] = False
+        if probe.get("identity_mismatch") is True:
+            compact_probe["identity_mismatch"] = True
+
+        compact_offer_probe = (
+            {
+                k: v
+                for k, v in {
+                    "checked_at_utc": op.get("checked_at_utc"),
+                    "status": op.get("status"),
+                    "available": bool(op.get("available", False)),
+                    "crypto_verified": op.get("crypto_verified"),
+                    "expired": op.get("expired"),
+                    "cross_artifact_match": op.get("cross_artifact_match"),
+                    "http_status": op.get("http_status"),
+                    "min_escrow_flop": op.get("min_escrow_flop"),
+                    "max_duration_blocks": op.get("max_duration_blocks"),
+                    "max_duration_seconds": op.get("max_duration_seconds"),
+                    "expiry_block": op.get("expiry_block"),
+                    "error": op.get("error"),
+                }.items()
+                if v is not None
+            }
+            if op
+            else None
+        )
         verified_routes.append(
             {
                 "endpoint": m.get("endpoint"),
                 "miner": m.get("miner"),
+                "operator": m.get("operator"),
                 "model": m.get("model"),
                 "precision": m.get("precision"),
                 "gn_per_token": m.get("gn_per_token"),
+                "is_moe_low_gn": bool(m.get("is_moe_low_gn", False)),
                 "recommended_max_tokens": m.get("recommended_max_tokens"),
                 "route_eligible": bool(m.get("route_eligible") is True),
+                "cli_runnable_now": bool(m.get("cli_runnable_now") is True),
                 "route_ineligible_reasons": m.get("route_ineligible_reasons") or [],
                 "registry_verified": bool(m.get("registry_verified", False)),
                 "verification_tier": m.get("verification_tier"),
@@ -2257,18 +2436,22 @@ def build_routes_feed(snapshot: dict[str, Any]) -> dict[str, Any]:
                 "cross_artifact_match": op.get("cross_artifact_match") if op else None,
                 "min_escrow_flop": m.get("min_escrow_flop"),
                 "max_duration_blocks": op.get("max_duration_blocks") if op else m.get("max_duration_blocks"),
+                "max_duration_seconds": op.get("max_duration_seconds") if op else m.get("max_duration_seconds"),
                 "expiry_block": op.get("expiry_block") if op else None,
                 "starter_safe": m.get("starter_safe"),
                 "dust_quote_warning": m.get("dust_quote_warning"),
                 "gn_per_flop_index": m.get("gn_per_flop_index"),
                 "health_score": m.get("health_score"),
-                "settled_24h": (m.get("onchain") or {}).get("settled_24h"),
-                "done_rate_24h": (m.get("onchain") or {}).get("done_rate_24h"),
+                "settled_24h": (onchain or {}).get("settled_24h"),
+                "done_rate_24h": (onchain or {}).get("done_rate_24h"),
                 "sources": m.get("sources") or [],
+                "probe": compact_probe,
+                "offer_probe": compact_offer_probe,
+                "onchain": onchain,
             }
         )
     return {
-        "schema_version": "1.1.0",
+        "schema_version": "1.2.0",
         "snapshot_id": snapshot.get("snapshot_id"),
         "generated_at_utc": snapshot.get("generated_at_utc"),
         "collector": snapshot.get("collector"),
@@ -2330,9 +2513,10 @@ def build_manifest(
     summary = net.get("summary") or {}
     pol = policy or {}
     safety = pol.get("routing_safety") if isinstance(pol.get("routing_safety"), dict) else {}
+    indexer_url = _validate_https_indexer_url(safety.get("offer_indexer_url"))
     prefix = f"snapshots/{snapshot_id}/" if versioned_paths else ""
     return {
-        "schema_version": "1.1.0",
+        "schema_version": "1.2.0",
         "snapshot_id": snapshot_id,
         "generated_at_utc": snapshot.get("generated_at_utc"),
         "collector_version": (snapshot.get("collector") or {}).get("version", COLLECTOR_VERSION),
@@ -2343,6 +2527,7 @@ def build_manifest(
         "spec_version": rt.get("spec_version"),
         "runtime_compatibility": rt.get("compatibility"),
         "offer_stale_after_seconds": _safe_int(safety.get("offer_stale_after_seconds")) or 480,
+        "offer_indexer_url": indexer_url,
         "counts": {
             "route_eligible_miners": summary.get("route_eligible_miners", 0),
             "crypto_verified_miners": summary.get("crypto_verified_miners", 0),
@@ -2352,13 +2537,17 @@ def build_manifest(
         },
         "upstream_checked_at_utc": (upstream or {}).get("checked_at_utc"),
         "files": {
-            "snapshot": f"{prefix}snapshot.json",
+            "catalog": f"{prefix}catalog.json",
             "routes": f"{prefix}routes.json",
             "health": f"{prefix}health.json",
+            "offers": f"{prefix}offers.json",
+            "snapshot": f"{prefix}snapshot.json",
             "upstream": "upstream.json",
-            "latest_snapshot": "snapshot.json",
+            "latest_catalog": "catalog.json",
             "latest_routes": "routes.json",
             "latest_health": "health.json",
+            "latest_offers": "offers.json",
+            "latest_snapshot": "snapshot.json",
         },
     }
 
@@ -2384,6 +2573,8 @@ def collect_snapshot(
     dust_floor = _safe_float(safety_cfg.get("dust_escrow_floor_flop")) or DUST_ESCROW_FLOOR_FLOP
     starter_max = _safe_float(safety_cfg.get("starter_safe_max_escrow_flop")) or STARTER_SAFE_MAX_ESCROW_FLOP
     offer_stale_sec = _safe_int(safety_cfg.get("offer_stale_after_seconds")) or 480
+    cli_max_duration_sec = _safe_int(safety_cfg.get("cli_max_duration_seconds")) or 1200
+    offer_indexer_url = _validate_https_indexer_url(safety_cfg.get("offer_indexer_url"))
     port_allowlist = (
         safety_cfg.get("non_443_port_allowlist")
         if isinstance(safety_cfg.get("non_443_port_allowlist"), list)
@@ -2929,6 +3120,11 @@ def collect_snapshot(
                             op["available"] = False
                             op["error"] = "offer_expired"
 
+                        if op.get("status") == "available" and isinstance(vr.get("canonical_row"), dict):
+                            op["signed_offer_row"] = vr["canonical_row"]
+                        else:
+                            op.pop("signed_offer_row", None)
+
         for m in merged_miners:
             ep = m["endpoint"]
             if ep not in offer_results:
@@ -3025,8 +3221,24 @@ def collect_snapshot(
         m["registry_verified"] = False  # Honest disclosure: sr25519 self-signed identity, not on-chain MinerRegistry
         m["verification_tier"] = derive_verification_tier(m)
         m["health_score"] = compute_health_score(m)
-        m["cli_command"] = build_cli_command(m, starter=False)
-        m["cli_starter_command"] = build_cli_command(m, starter=True)
+        m["cli_command"] = build_cli_command(
+            m,
+            starter=False,
+            indexer_url=offer_indexer_url,
+            cli_max_duration=cli_max_duration_sec,
+        )
+        m["cli_starter_command"] = build_cli_command(
+            m,
+            starter=True,
+            indexer_url=offer_indexer_url,
+            cli_max_duration=cli_max_duration_sec,
+        )
+        gas_mult_val = _safe_float(gas_radar.get("next_fee_multiplier"))
+        gas_ceiling_val = _safe_float(gas_radar.get("sdk_preopen_ceiling")) or SDK_PREOPEN_FEE_CEILING
+        gas_within_ceiling = gas_mult_val is not None and gas_mult_val <= gas_ceiling_val
+        m["cli_runnable_now"] = bool(
+            eligible and m["cli_command"] and offer_indexer_url and gas_within_ceiling
+        )
 
     merged_miners.sort(
         key=lambda m: (
@@ -3220,6 +3432,8 @@ def collect_snapshot(
             "policy_version": policy.get("policy_version"),
             "cli_command_tested_version": cli_tested_version,
             "offer_stale_after_seconds": offer_stale_sec,
+            "cli_max_duration_seconds": cli_max_duration_sec,
+            "offer_indexer_url": offer_indexer_url,
             "non_443_port_allowlist_count": len(port_allowlist),
         },
         "protocol_economics": {
@@ -3410,8 +3624,10 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     serialized = json.dumps(snapshot, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    catalog_json = json.dumps(build_catalog_feed(snapshot), indent=2, ensure_ascii=False, allow_nan=False) + "\n"
     routes_json = json.dumps(build_routes_feed(snapshot), indent=2, ensure_ascii=False, allow_nan=False) + "\n"
     health_json = json.dumps(build_health_feed(snapshot), indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    offers_json = json.dumps(build_offers_feed(snapshot), indent=2, ensure_ascii=False, allow_nan=False) + "\n"
     manifest = build_manifest(
         snapshot,
         snapshot_id=str(snapshot.get("snapshot_id") or ""),
@@ -3427,8 +3643,10 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     _atomic_write_text(args.output, serialized)
+    _atomic_write_text(args.output.parent / "catalog.json", catalog_json)
     _atomic_write_text(args.output.parent / "routes.json", routes_json)
     _atomic_write_text(args.output.parent / "health.json", health_json)
+    _atomic_write_text(args.output.parent / "offers.json", offers_json)
     if upstream_json is not None:
         _atomic_write_text(args.output.parent / "upstream.json", upstream_json)
     _atomic_write_text(args.output.parent / "manifest.json", manifest_json)
@@ -3437,8 +3655,10 @@ def main(argv: list[str] | None = None) -> int:
     if copy_to_str:
         copy_to_path = Path(copy_to_str)
         _atomic_write_text(copy_to_path, serialized)
+        _atomic_write_text(copy_to_path.parent / "catalog.json", catalog_json)
         _atomic_write_text(copy_to_path.parent / "routes.json", routes_json)
         _atomic_write_text(copy_to_path.parent / "health.json", health_json)
+        _atomic_write_text(copy_to_path.parent / "offers.json", offers_json)
         if upstream_json is not None:
             _atomic_write_text(copy_to_path.parent / "upstream.json", upstream_json)
         _atomic_write_text(copy_to_path.parent / "manifest.json", manifest_json)

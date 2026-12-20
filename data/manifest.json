@@ -1,15 +1,16 @@
 {
-  "schema_version": "1.1.0",
-  "snapshot_id": "20261220T040021Z-453ff7f4",
+  "schema_version": "1.2.0",
+  "snapshot_id": "20261220T040021Z-f4653e57",
   "generated_at_utc": "2026-12-20T04:00:21Z",
-  "collector_version": "0.3.3",
-  "policy_version": "2026-12-20.1",
+  "collector_version": "0.4.0",
+  "policy_version": "2026-12-20.2",
   "finalized_block": 1674583,
   "finalized_hash": "0x5bcba8ee5b759f93d12f13f1db6447bffd163b8e6978084335387ccd71c30ea3",
   "finalized_head_trusted": true,
   "spec_version": 1014057,
   "runtime_compatibility": "compatible",
   "offer_stale_after_seconds": 480,
+  "offer_indexer_url": "https://floppulse-indexer.chsey.xyz",
   "counts": {
     "route_eligible_miners": 148,
     "crypto_verified_miners": 245,
@@ -19,12 +20,16 @@
   },
   "upstream_checked_at_utc": "2026-12-20T04:00:28Z",
   "files": {
-    "snapshot": "snapshot.json",
+    "catalog": "catalog.json",
     "routes": "routes.json",
     "health": "health.json",
+    "offers": "offers.json",
+    "snapshot": "snapshot.json",
     "upstream": "upstream.json",
-    "latest_snapshot": "snapshot.json",
+    "latest_catalog": "catalog.json",
     "latest_routes": "routes.json",
-    "latest_health": "health.json"
+    "latest_health": "health.json",
+    "latest_offers": "offers.json",
+    "latest_snapshot": "snapshot.json"
   }
 }

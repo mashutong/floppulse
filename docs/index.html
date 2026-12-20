@@ -3,21 +3,19 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>FlopPulse v0.3.3 — FLOP Testnet 实时 Offer 验签路由、官方动态雷达与 ROI 门控面板</title>
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://floppulse-data.chsey.xyz https://floppulse-indexer.chsey.xyz https://gateway.testnet.flop.network https://faucet.flop.network; object-src 'none'; base-uri 'self'; form-action 'none';"
+  />
+  <title>FlopPulse v0.4.0 — FLOP Testnet 实时 Offer 验签路由、签名报价镜像与场景 ROI 面板</title>
   <meta
     name="description"
-    content="FlopPulse v0.3.3 aggregates FLOP Testnet community miner directories (#1884), enforces strict sr25519 (@flop-labs/sdk 0.17.2) + cross-artifact identity binding and Runtime 1014057 finalized RPC verification via Cloudflare R2 live feeds, tracks official CLI 0.12.4 releases & whitelisted issues, and models live on-chain Vouchers = G_n * 2e-8."
+    content="FlopPulse v0.4.0 aggregates FLOP Testnet community miner directories (#1884), enforces strict sr25519 (@flop-labs/sdk 0.17.2) + cross-artifact identity binding and Runtime 1014057 finalized RPC verification via tiered Cloudflare R2 feeds (catalog + routes), provides a trustless read-only /api/session-offers indexer mirror for CLI 0.12.4 --via offer, and models scenario-gated vouchers."
   />
   <link
     rel="icon"
     type="image/svg+xml"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141619'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='monospace' font-weight='700' font-size='14' fill='%23f5f3ee'%3EFP%3C/text%3E%3C/svg%3E"
-  />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
-    rel="stylesheet"
   />
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -41,8 +39,8 @@
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">FP</div>
         <div>
-          <div class="brand-title">FlopPulse <span class="badge badge-cobalt">v0.3.3</span></div>
-          <div class="brand-sub" data-i18n="brandSub">FLOP Testnet 实时 Offer 路由与官方变更雷达</div>
+          <div class="brand-title">FlopPulse <span class="badge badge-cobalt">v0.4.0</span></div>
+          <div class="brand-sub" data-i18n="brandSub">FLOP Testnet 实时 Offer 路由与签名报价镜像</div>
         </div>
       </div>
 
@@ -57,7 +55,7 @@
 
       <div class="header-actions">
         <button id="btn-live-refresh" class="btn btn-sm" type="button" data-i18n="btnLiveRefresh">
-          实时拉取网关
+          同步 R2 快照
         </button>
         <button id="btn-lang-toggle" class="btn btn-sm mono" type="button" aria-label="Switch language">
           EN
@@ -75,37 +73,45 @@
       <div>
         <h1 data-i18n="heroTitle">FLOP Testnet 实时 Offer 报价路由与 12/9 算力效率指挥台</h1>
         <p class="masthead-lead" data-i18n="heroLead">
-          v0.3.3 适配链上 Runtime 1014057、@flop-labs/sdk@0.17.2 与 CLI 0.12.4（--quote 预检），内置同块终局 RPC 锚定、严格 sr25519 跨工件身份核验、Cloudflare R2 独立数据面 60s 轮询及三级模型目录容灾。
+          v0.4.0 采用 R2 分层按需加载（catalog + routes 首屏瘦身 80%+），内置无信任只读 Offer Indexer 镜像使 CLI 0.12.4 --via offer 开箱即用，强制执行 POSIX 参数转义、同块终局 RPC 锚定与 sr25519 跨工件身份核验。
         </p>
       </div>
       <div class="masthead-meta">
         <div class="meta-row">
           <span data-i18n="snapshotTimeLabel">快照时间 (UTC):</span>
           <strong id="meta-snapshot-time">--</strong>
-          <span id="meta-freshness-badge" class="badge badge-neutral freshness-badge" title="Click to refresh live feeds">--</span>
+          <button
+            id="meta-freshness-badge"
+            type="button"
+            class="badge badge-neutral freshness-badge badge-btn"
+            title="Sync latest R2 telemetry"
+          >--</button>
           <span id="meta-data-source-badge" class="badge badge-neutral">--</span>
         </div>
         <div class="meta-row">
           <span data-i18n="genesisLabel">创世哈希:</span>
-          <strong id="meta-genesis">0x918abd…cfd800</strong>
+          <strong id="meta-genesis">--</strong>
         </div>
       </div>
     </section>
 
+    <!-- Transparent Telemetry & Feed Error Diagnostic Banner -->
+    <div id="telemetry-status-banner" class="telemetry-banner" role="status" aria-live="polite" hidden></div>
+
     <!-- 6-Card Live Network KPI Strip -->
     <section class="kpi-grid" aria-label="Network overview metrics">
       <article class="kpi-card">
-        <div class="kpi-label" data-i18n="kpiBlock">最新区块 / 终结性</div>
+        <div class="kpi-label" data-i18n="kpiBlock">终局区块 / Runtime</div>
         <div class="kpi-value" id="kpi-block">--</div>
         <div class="kpi-sub" id="kpi-block-sub">--</div>
       </article>
       <article class="kpi-card">
-        <div class="kpi-label" data-i18n="kpiVerified">验签就绪 &amp; 实时 Offer</div>
+        <div class="kpi-label" data-i18n="kpiVerified">可路由 Offer / 验签</div>
         <div class="kpi-value" id="kpi-verified">--</div>
         <div class="kpi-sub" id="kpi-verified-sub">--</div>
       </article>
       <article class="kpi-card">
-        <div class="kpi-label" data-i18n="kpiSupplyDemand">全网矿工 vs 活跃 Agent</div>
+        <div class="kpi-label" data-i18n="kpiSupplyDemand">注册矿工 · 账户统计</div>
         <div class="kpi-value" id="kpi-supply-demand">--</div>
         <div class="kpi-sub" id="kpi-supply-demand-sub">--</div>
       </article>
@@ -121,13 +127,13 @@
       </article>
       <article class="kpi-card">
         <div class="kpi-label" data-i18n="kpiWindow">Voucher 计分窗口</div>
-        <div class="kpi-value" id="kpi-window">90d</div>
-        <div class="kpi-sub" id="kpi-window-sub" data-i18n="kpiWindowSub">到期 2027-02-28 06:51 UTC</div>
+        <div class="kpi-value" id="kpi-window">--</div>
+        <div class="kpi-sub" id="kpi-window-sub">--</div>
       </article>
     </section>
 
-    <!-- Gas Shock, Runtime 1014047 Miner Float & Public Broker Radar Bar -->
-    <section id="gas-radar" class="gas-radar-bar tier-unknown" aria-label="Runtime 1014047 Gas Shock and Miner Float Radar">
+    <!-- Gas Shock, Miner Float & Public Broker Radar Bar -->
+    <section id="gas-radar" class="gas-radar-bar tier-unknown" aria-label="On-chain Gas Shock and Miner Float Radar">
       <div class="gas-cell">
         <div class="gas-cell-head">
           <span class="gas-label" data-i18n="gasMultLabel">链上 nextFeeMultiplier</span>
@@ -139,12 +145,12 @@
 
       <div class="gas-cell">
         <div class="gas-cell-head">
-          <span class="gas-label" data-i18n="gasFloatLabel">Runtime 矿工浮存红线</span>
-          <span class="badge badge-amber">1.3058 × mult</span>
+          <span class="gas-label" data-i18n="gasFloatLabel">矿工活期浮存红线</span>
+          <span id="gas-float-coeff-badge" class="badge badge-amber">--</span>
         </div>
         <div id="gas-float-val" class="gas-value">--</div>
         <div id="gas-float-sub" class="gas-sub" data-i18n="gasFloatSub">
-          预检 withdraw_fee 防 1010 断流（实扣封顶 0.012 FLOP）
+          预检 withdraw_fee 防 1010 断流（实扣后按链上上限退回）
         </div>
       </div>
 
@@ -162,7 +168,7 @@
           <span class="gas-label" data-i18n="brokerLabel">免费公共 Broker 健康</span>
           <span id="broker-status-badge" class="badge badge-neutral">--</span>
         </div>
-        <div id="broker-models-val" class="gas-value">broker.testnet.flop.network</div>
+        <div id="broker-models-val" class="gas-value">--</div>
         <div id="broker-sub" class="gas-sub" data-i18n="brokerZeroVoucherNote">
           免费 Broker 调用得 0 Agent Voucher；keygen 近期见 #2976 (client_address_unknown)
         </div>
@@ -175,13 +181,52 @@
         <div class="panel-title-group">
           <h2 id="router-heading" data-i18n="routerHeading">1. 聚合矿工验签 &amp; 实时 /session/offer 报价路由</h2>
           <p class="panel-desc" data-i18n="routerDesc">
-            聚合 #1884 全部社区目录，对验签节点并发探查实时 POST /session/offer 报价、503 满载状态与粉尘陷阱（&lt;0.05 FLOP），并按 12/9 新规计算 G_n/FLOP 性价比与 60s 安全输出上限。
+            聚合 #1884 全部社区目录，强制执行 sr25519 验签 + info-proof/offer 跨工件身份一致校验 + 终局块过期检查；通过无信任只读 --indexer 镜像签发可直接运行的 --via offer 命令。
           </p>
         </div>
-        <div id="router-count-badge" class="badge badge-emerald">--</div>
+        <div class="panel-header-tools">
+          <button id="btn-share-filter" class="btn btn-sm" type="button" data-i18n="btnShareFilter">
+            复制筛选链接
+          </button>
+          <button
+            id="btn-toggle-api-drawer"
+            class="btn btn-sm"
+            type="button"
+            aria-expanded="false"
+            aria-controls="api-drawer"
+            data-i18n="btnApiDrawer"
+          >
+            JSON API &amp; Indexer
+          </button>
+          <div id="router-count-badge" class="badge badge-emerald" role="status" aria-live="polite">--</div>
+        </div>
       </div>
 
       <div class="panel-body">
+        <!-- Developer JSON API & Read-Only Offer Indexer Drawer -->
+        <div id="api-drawer" class="api-drawer" hidden>
+          <div class="api-drawer-head">
+            <strong data-i18n="apiDrawerTitle">开发者只读 JSON Feeds &amp; 无信任签名 Offer Indexer (CORS *)</strong>
+            <span class="mono api-drawer-sub" id="api-drawer-snap-id">--</span>
+          </div>
+          <div class="api-drawer-grid">
+            <div class="api-item">
+              <div class="api-item-label">1. CLI 0.12.4 Signed-Offer Indexer Mirror (<code>GET /api/session-offers</code>)</div>
+              <div class="cmd-box">
+                <code id="api-cmd-offers">npx -y @flop-labs/cli@0.12.4 --network testnet session offers --indexer 'https://floppulse-indexer.chsey.xyz'</code>
+                <button class="btn btn-sm" type="button" data-copy-target="api-cmd-offers" data-i18n="btnCopy">复制</button>
+              </div>
+            </div>
+            <div class="api-item">
+              <div class="api-item-label">2. R2 Compact Routes &amp; Catalog Feeds (<code>manifest / catalog / routes / health</code>)</div>
+              <div class="cmd-box">
+                <code id="api-cmd-curl">curl -sS 'https://floppulse-data.chsey.xyz/routes.json' | jq '.routes[] | select(.route_eligible)'</code>
+                <button class="btn btn-sm" type="button" data-copy-target="api-cmd-curl" data-i18n="btnCopy">复制</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Filter & Sort Controls -->
         <div class="controls-row">
           <input
@@ -190,6 +235,7 @@
             type="search"
             placeholder="搜索域名 / 矿工 SS58 / 运营商…"
             data-i18n-placeholder="searchPlaceholder"
+            aria-label="Search miner endpoints, SS58 or operators"
           />
           <select id="filter-model" class="select" aria-label="Filter by model">
             <option value="all" data-i18n="optAllModels">全部模型 (All Models)</option>
@@ -210,7 +256,7 @@
           </label>
           <label class="toggle-chip" id="chip-offer">
             <input id="filter-offer-only" type="checkbox" />
-            <span data-i18n="chipOffer">Live Offer (--via offer)</span>
+            <span data-i18n="chipOffer">可路由 Live Offer</span>
             <span id="count-offer" class="chip-count">0</span>
           </label>
           <label class="toggle-chip" id="chip-starter">
@@ -243,34 +289,36 @@
             </label>
             <label>
               <span data-i18n="cmdMaxFlop">自定义 --max-flop (留空按实时报价):</span>
-              <input id="cmd-max-flop" class="input" type="number" min="0.05" max="100" step="0.05" placeholder="auto" />
+              <input id="cmd-max-flop" class="input" type="number" min="0.05" max="1000" step="0.05" placeholder="auto" />
             </label>
+            <span id="cmd-max-flop-err" class="badge badge-crimson" role="alert" hidden></span>
           </div>
-          <span class="badge badge-amber" data-i18n="d0403Hint">安全门控：仅通过 sr25519 + 跨工件身份一致 + 未过期校验的节点允许复制 CLI；超 8 分钟报价自动降级防误付</span>
+          <span class="badge badge-amber" data-i18n="d0403Hint">安全门控：POSIX 转义 + 签名 Offer 镜像 + 终局块过期与 Gas 50× 校验；超 8 分钟自动降级</span>
         </div>
 
         <!-- Miners Table -->
         <div class="table-wrap">
-          <table>
+          <table class="router-table">
+            <caption class="sr-only" data-i18n="tableCaption">FLOP Testnet 矿工验签健康与实时 Offer 路由表</caption>
             <thead>
               <tr>
-                <th data-i18n="thScore">健康分</th>
-                <th data-i18n="thEndpoint">矿工端点 &amp; 来源</th>
-                <th data-i18n="thModel">验签模型 &amp; 安全上限</th>
-                <th data-i18n="thProof">info-proof 探活</th>
-                <th data-i18n="thEscrow">实时 Offer &amp; G_n/FLOP</th>
-                <th data-i18n="thOnchain">24h 完成率 / 成交</th>
-                <th data-i18n="thAction">直连命令</th>
+                <th scope="col" data-i18n="thScore">健康分</th>
+                <th scope="col" data-i18n="thEndpoint">矿工端点 &amp; 来源</th>
+                <th scope="col" data-i18n="thModel">验签模型 &amp; 安全上限</th>
+                <th scope="col" data-i18n="thProof">info-proof 探活</th>
+                <th scope="col" data-i18n="thEscrow">实时 Offer &amp; G_n/FLOP</th>
+                <th scope="col" data-i18n="thOnchain">24h 完成率 / 成交</th>
+                <th scope="col" data-i18n="thAction">直连命令</th>
               </tr>
             </thead>
             <tbody id="miners-tbody">
-              <tr><td colspan="7" class="empty-state">Loading live telemetry…</td></tr>
+              <tr><td colspan="7" class="empty-state" data-i18n="loadingTelemetry">正在加载实时遥测数据…</td></tr>
             </tbody>
           </table>
         </div>
 
         <div class="note-callout warn" data-i18n="routerFootnote">
-          提示：v0.3 采集器先以 64 位随机挑战调用 POST /session/info-proof 验签，再对全部在线节点并发探测 POST /session/offer 实时报价与空位。@flop-labs/cli@0.12.0 在 Testnet 无默认 offer indexer，直接运行 --via offer 需传入 --indexer（而 --via auto 无 indexer 时会静默降级 forceOpen 锁仓）。严禁路由至自控矿工（miner != agent）。
+          安全边界：v0.4.0 仅对同时满足「同块终局 RPC 可信 + sr25519 验签通过 + info-proof/offer 身份完全一致 + 报价未过期且非粉尘」的节点生成 --via offer --indexer 命令（客户端 CLI 会在本地重验矿工 sr25519 签名并核查链上 usedOfferNonces）；registry_verified=false（未做链上 MinerRegistry 校验），绝不签发 --via auto。严禁路由至自控矿工（miner != agent）。
         </div>
       </div>
     </section>
@@ -284,8 +332,8 @@
             融合 gateway.testnet.flop.network/v1/models（支持浏览器直连 CORS *）与 FLOPScan 链上注册表 /api/models（权威 gflopsPerToken、minVramGb 与最低实时 Offer 价）。
           </p>
         </div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <span id="crowding-source-badge" class="badge badge-neutral">Snapshot</span>
+        <div class="panel-header-tools">
+          <span id="crowding-source-badge" class="badge badge-neutral">--</span>
           <button id="btn-refresh-models" class="btn btn-sm" type="button" data-i18n="btnRefreshModels">
             直连网关刷新
           </button>
@@ -300,41 +348,81 @@
       </div>
     </section>
 
-    <!-- Module 3: Dec 9 Compute/Escrow Simulator & Quantitative ROI Gate -->
+    <!-- Module 3: Dec 9 Compute/Escrow Simulator & Scenario-Gated Quantitative ROI -->
     <section id="roi" class="panel" aria-labelledby="roi-heading">
       <div class="panel-header">
         <div class="panel-title-group">
-          <h2 id="roi-heading" data-i18n="roiHeading">3. 12/9 新规算力/押金模拟器 &amp; GPU/Agent ROI 门控</h2>
+          <h2 id="roi-heading" data-i18n="roiHeading">3. 12/9 新规算力/押金模拟器 &amp; 情景估值 ROI 门控</h2>
           <p class="panel-desc" data-i18n="roiDesc">
-            内置 12 月 9 日 Vouchers = min(escrow, G_n × fixed_price) 算力瓶颈测算器，并完整保留与 flop_roi_model.py 逐项对齐的矿工云卡门控与 Agent 12 亿池折现模型。
+            内置 Runtime 1014057 链上实装双角色系数（Agent 2.0e-8 / Miner 1.7e-8）与历史假设情景测算；无实时代币价格时严格要求手动输入情景单价后才输出收益倍比与回本结论。
           </p>
         </div>
-        <span class="badge badge-cobalt" data-i18n="roiSyncBadge">Dec 9 Rule + Exact ROI Parity</span>
+        <span class="badge badge-cobalt" data-i18n="roiSyncBadge">Scenario-Gated + flop_roi_model Parity</span>
       </div>
 
       <div class="panel-body">
-        <div class="tab-strip" role="tablist">
-          <button class="tab-btn active" role="tab" aria-selected="true" data-tab="tab-dec9" data-i18n="tabDec9">
+        <div class="tab-strip" role="tablist" aria-label="Simulator and ROI tabs">
+          <button
+            id="tabbtn-dec9"
+            class="tab-btn active"
+            role="tab"
+            type="button"
+            aria-selected="true"
+            aria-controls="tab-dec9"
+            tabindex="0"
+            data-tab="tab-dec9"
+            data-i18n="tabDec9"
+          >
             12/9 新规 Voucher 模拟器
           </button>
-          <button class="tab-btn" role="tab" aria-selected="false" data-tab="tab-miner" data-i18n="tabMiner">
-            矿工云卡 ROI 门控 (@mycndota)
+          <button
+            id="tabbtn-miner"
+            class="tab-btn"
+            role="tab"
+            type="button"
+            aria-selected="false"
+            aria-controls="tab-miner"
+            tabindex="-1"
+            data-tab="tab-miner"
+            data-i18n="tabMiner"
+          >
+            矿工云卡情景 ROI (@mycndota)
           </button>
-          <button class="tab-btn" role="tab" aria-selected="false" data-tab="tab-agent" data-i18n="tabAgent">
-            零卡 Agent 12 亿池博弈
+          <button
+            id="tabbtn-agent"
+            class="tab-btn"
+            role="tab"
+            type="button"
+            aria-selected="false"
+            aria-controls="tab-agent"
+            tabindex="-1"
+            data-tab="tab-agent"
+            data-i18n="tabAgent"
+          >
+            零卡 Agent 12 亿池情景博弈
           </button>
-          <button class="tab-btn" role="tab" aria-selected="false" data-tab="tab-pv" data-i18n="tabPv">
+          <button
+            id="tabbtn-pv"
+            class="tab-btn"
+            role="tab"
+            type="button"
+            aria-selected="false"
+            aria-controls="tab-pv"
+            tabindex="-1"
+            data-tab="tab-pv"
+            data-i18n="tabPv"
+          >
             三大队列解锁折现 PV 对照
           </button>
         </div>
 
         <!-- Tab 0 (Default Active): Dec 9 Compute vs Escrow Voucher Simulator -->
-        <div id="tab-dec9" class="tab-pane active">
+        <div id="tab-dec9" class="tab-pane active" role="tabpanel" aria-labelledby="tabbtn-dec9">
           <div class="calc-grid">
             <div class="form-grid">
               <div class="field full">
                 <label for="vsim-model">
-                  <span data-i18n="vsimLblModel">推理模型（自动同步 FLOPScan 权威 G_n/token 与安全输出上限）</span>
+                  <span data-i18n="vsimLblModel">推理模型（自动同步链上注册表权威 G_n/token 与安全输出上限）</span>
                   <span class="field-hint" id="vsim-model-hint">--</span>
                 </label>
                 <select id="vsim-model" class="select"></select>
@@ -359,7 +447,7 @@
               <div class="field">
                 <label for="vsim-turns">
                   <span data-i18n="vsimLblTurns">同通道轮数 (Turns)</span>
-                  <span class="field-hint" id="vsim-turns-hint">默认单轮稳健</span>
+                  <span class="field-hint" id="vsim-turns-hint" data-i18n="vsimTurnsHint">默认单轮稳健</span>
                 </label>
                 <input id="vsim-turns" class="input mono" type="number" min="1" max="16" step="1" value="1" />
               </div>
@@ -367,7 +455,7 @@
               <div class="field">
                 <label for="vsim-escrow">
                   <span data-i18n="vsimLblEscrow">通道押金 Escrow (FLOP)</span>
-                  <span class="field-hint" id="vsim-escrow-hint">D-0403 零找零</span>
+                  <span class="field-hint" id="vsim-escrow-hint" data-i18n="vsimEscrowHint">D-0403 零找零</span>
                 </label>
                 <input id="vsim-escrow" class="input mono" type="number" min="0.05" max="100" step="0.05" value="0.50" />
                 <div class="quick-pills">
@@ -377,21 +465,33 @@
                 </div>
               </div>
 
-              <div class="field full">
-                <label for="vsim-price-preset">
-                  <span data-i18n="vsimLblPrice">固定算力单价 fixed_price (FLOP / G_n · 官方最终系数见 #3362)</span>
-                  <span class="field-hint" id="vsim-price-hint">Chain ref: 2e-8</span>
+              <div class="field">
+                <label for="vsim-role">
+                  <span data-i18n="vsimLblRole">计分角色 / 口径来源</span>
+                  <span id="vsim-mode-badge" class="badge badge-emerald">--</span>
                 </label>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                  <select id="vsim-price-preset" class="select" style="flex:1;min-width:220px;">
-                    <option value="2e-8" selected>2e-8 FLOP/G_n (Runtime 1014057 链上实装 Agent 系数)</option>
-                    <option value="1.7e-8">1.7e-8 FLOP/G_n (Runtime 1014057 链上实装 Miner 85% 系数)</option>
-                    <option value="1e-8">1e-8 FLOP/G_n (0.5× 保守压力测试)</option>
-                    <option value="5e-8">5e-8 FLOP/G_n (2.5× 中性情景)</option>
-                    <option value="1e-7">1e-7 FLOP/G_n (5× 乐观情景)</option>
-                    <option value="custom">自定义 (Custom)</option>
+                <select id="vsim-role" class="select">
+                  <option value="agent_live" selected data-i18n="vsimRoleAgent">Agent 链上实装系数 (实时快照)</option>
+                  <option value="miner_live" data-i18n="vsimRoleMiner">Miner 链上实装 85% 系数 (实时快照)</option>
+                  <option value="scenario" data-i18n="vsimRoleScenario">历史 / 压力测试假设情景</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="vsim-price-preset">
+                  <span data-i18n="vsimLblPrice">算力单价系数 (Voucher / G_n)</span>
+                  <span class="field-hint" id="vsim-price-hint">--</span>
+                </label>
+                <div class="inline-control-pair">
+                  <select id="vsim-price-preset" class="select">
+                    <option value="2e-8" selected data-i18n="vsimOpt2e8">2.0e-8 (Agent 链上基准)</option>
+                    <option value="1.7e-8" data-i18n="vsimOpt17e8">1.7e-8 (Miner 85% 链上基准)</option>
+                    <option value="1e-8" data-i18n="vsimOpt1e8">1.0e-8 (0.5× 保守压力情景)</option>
+                    <option value="5e-8" data-i18n="vsimOpt5e8">5.0e-8 (2.5× 历史假设情景)</option>
+                    <option value="1e-7" data-i18n="vsimOpt1e7">1.0e-7 (5× 乐观假设情景)</option>
+                    <option value="custom" data-i18n="vsimOptCustom">自定义假设 (Custom)</option>
                   </select>
-                  <input id="vsim-price-custom" class="input mono" type="number" step="1e-9" min="1e-10" max="1e-3" value="0.00000002" style="width:155px;display:none;" />
+                  <input id="vsim-price-custom" class="input mono input-narrow" type="number" step="1e-9" min="1e-10" max="1e-3" value="0.00000002" hidden />
                 </div>
               </div>
             </div>
@@ -400,18 +500,18 @@
             <div class="verdict-card">
               <div id="vsim-banner" class="verdict-banner hold">
                 <div>
-                  <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.04em;opacity:0.85;" data-i18n="vsimVerdictTitle">
+                  <div class="verdict-kicker" data-i18n="vsimVerdictTitle">
                     Vouchers = min(escrow, G_n × price)
                   </div>
                   <div id="vsim-word" class="verdict-word">--</div>
                 </div>
-                <div style="text-align:right;">
-                  <div style="font-size:11px;opacity:0.85;" data-i18n="vsimFinalLabel">单次预计 Voucher</div>
+                <div class="verdict-right">
+                  <div class="verdict-sub-kicker" data-i18n="vsimFinalLabel">单次预计 Voucher</div>
                   <div id="vsim-final-val" class="verdict-ratio">--</div>
                 </div>
               </div>
 
-              <div id="vsim-timeout-warn" class="note-callout" style="margin-top:0;">--</div>
+              <div id="vsim-timeout-warn" class="note-callout callout-tight">--</div>
 
               <div class="metric-rows">
                 <div class="metric-row">
@@ -419,7 +519,7 @@
                   <strong id="vsim-out-gn">--</strong>
                 </div>
                 <div class="metric-row">
-                  <span data-i18n="vsimMComputeSide">算力侧券额 (G_n × fixed_price)</span>
+                  <span data-i18n="vsimMComputeSide">算力侧券额 (G_n × coeff)</span>
                   <strong id="vsim-out-compute">--</strong>
                 </div>
                 <div class="metric-row">
@@ -436,53 +536,86 @@
                 </div>
               </div>
 
-              <div class="note-callout warn" style="margin-top:0;" data-i18n="vsimFootnote">
-                口径说明：自 12 月 16 日 Runtime 1014057（区块 #1,500,044）起，链上已按 Agent = G_n × 2.0e-8、Miner = G_n × 1.7e-8 实时签发 Voucher（0.50 FLOP 对应 25M G_n 上限；相同算力下高押金不会多拿 Voucher）。历史会话重算 cutoff 与超大 prefill 上限仍待 #3326 / #3331 / #3362 定稿。
+              <div class="note-callout warn callout-tight" data-i18n="vsimFootnote">
+                口径说明：Runtime 1014057 链上实装 Agent = G_n × 2.0e-8、Miner = G_n × 1.7e-8 实时签发 Voucher（0.50 FLOP 对应 25M G_n 上限；相同算力下高押金不会多拿 Voucher）。历史会话重算 cutoff 与超大 prefill 上限仍待 #3326 / #3331 / #3362 定稿。
               </div>
             </div>
           </div>
         </div>
 
         <!-- Tab 1: Miner ROI Gate -->
-        <div id="tab-miner" class="tab-pane">
-          <div class="note-callout danger" style="margin-top:0;margin-bottom:16px;" data-i18n="minerDec9RiskBanner">
-            12/9 风险警示：目前测试网 ~216 个私密未公开 32B-FP8 集群占据全网 97.1% 原始 G_n，叠加新规追溯重算与 2 小时 TOPLOC 100% 罚没红线；下列 H100e 均分模型仅作理论门控参考，云端租卡前务必等待反刷量补丁与最终规则落地！
+        <div id="tab-miner" class="tab-pane" role="tabpanel" aria-labelledby="tabbtn-miner" hidden>
+          <div class="note-callout danger callout-top" data-i18n="minerDec9RiskBanner">
+            12/9 历史策略警示：Runtime 1014057 当前 MinerBlockReward=0，链上发券完全取决于实际成交推理 G_n（私密 32B-FP8 集群高度集中），且面临 2 小时 TOPLOC 100% 罚没红线；下方 H100e 矿池均分模型仅作「历史政策 / 用户假设情景」成本回本线测算，无实时代币市场价！
           </div>
           <div class="calc-grid">
             <div class="form-grid">
               <div class="field full">
-                <label for="calc-preset" data-i18n="lblPreset">硬件预设（严格区分 NVIDIA 可运行 vs AMD ROCm 不可运行）</label>
+                <label for="calc-preset">
+                  <span data-i18n="lblPreset">硬件预设（含 @mycndota A4000/A6000 实测；严格区分 NVIDIA vs AMD）</span>
+                  <span class="badge badge-neutral" data-i18n="badgeHistoricalModel">Historical H100e Model</span>
+                </label>
                 <select id="calc-preset" class="select"></select>
               </div>
 
               <div class="field">
-                <label for="calc-price-mode" data-i18n="lblPriceMode">定价输入方式</label>
+                <label for="calc-price-mode" data-i18n="lblPriceMode">假设估值输入方式</label>
                 <select id="calc-price-mode" class="select">
-                  <option value="voucher" data-i18n="optVoucherMode">直接输入二级 Voucher 价 ($/voucher)</option>
-                  <option value="flop" data-i18n="optFlopMode">输入主网 $FLOP 价 × 解锁 PV</option>
+                  <option value="voucher" data-i18n="optVoucherMode">假设二级 Voucher 价 ($/voucher)</option>
+                  <option value="flop" data-i18n="optFlopMode">假设主网 $FLOP 价 × 解锁 PV</option>
                 </select>
               </div>
 
               <div class="field" id="field-voucher-price">
                 <label for="calc-voucher-price">
-                  <span data-i18n="lblVoucherPrice">Voucher 单价 ($/voucher)</span>
+                  <span data-i18n="lblVoucherPrice">假设 Voucher 单价 ($/v)</span>
                   <span class="field-hint" id="hint-implied-fdv">--</span>
                 </label>
-                <input id="calc-voucher-price" class="input mono" type="number" min="0" max="10" step="0.001" value="0.015" />
+                <input
+                  id="calc-voucher-price"
+                  class="input mono"
+                  type="number"
+                  min="0"
+                  max="10"
+                  step="0.001"
+                  value=""
+                  placeholder="输入假设单价…"
+                  data-i18n-placeholder="phScenarioPrice"
+                />
+                <div class="quick-pills">
+                  <button type="button" class="quick-pill" data-miner-vprice="0.010">$0.010</button>
+                  <button type="button" class="quick-pill" data-miner-vprice="0.015">$0.015 (情景)</button>
+                  <button type="button" class="quick-pill" data-miner-vprice="0.025">$0.025</button>
+                </div>
               </div>
 
-              <div class="field" id="field-flop-price" style="display:none;">
+              <div class="field" id="field-flop-price" hidden>
                 <label for="calc-flop-price">
-                  <span data-i18n="lblFlopPrice">预期 $FLOP 价 ($/FLOP)</span>
-                  <span class="field-hint" id="hint-pv-profile">PV=0.697</span>
+                  <span data-i18n="lblFlopPrice">假设 $FLOP 单价 ($/FLOP)</span>
+                  <span class="field-hint" id="hint-pv-profile">--</span>
                 </label>
-                <div style="display:flex;gap:6px;">
-                  <input id="calc-flop-price" class="input mono" type="number" min="0" max="10" step="0.01" value="0.10" style="width:110px;" />
-                  <select id="calc-pv-tier" class="select" style="flex:1;">
-                    <option value="conservative">Conservative (0.512)</option>
-                    <option value="base" selected>Base (0.697)</option>
-                    <option value="optimistic">Optimistic (0.868)</option>
+                <div class="inline-control-pair">
+                  <input
+                    id="calc-flop-price"
+                    class="input mono input-narrow"
+                    type="number"
+                    min="0"
+                    max="10"
+                    step="0.01"
+                    value=""
+                    placeholder="假设价…"
+                    data-i18n-placeholder="phScenarioPrice"
+                  />
+                  <select id="calc-pv-tier" class="select">
+                    <option value="conservative" data-i18n="optPvCons">保守 (0.512)</option>
+                    <option value="base" selected data-i18n="optPvBase">基准 (0.697)</option>
+                    <option value="optimistic" data-i18n="optPvOpt">乐观 (0.868)</option>
                   </select>
+                </div>
+                <div class="quick-pills">
+                  <button type="button" class="quick-pill" data-miner-fprice="0.05">$0.05</button>
+                  <button type="button" class="quick-pill" data-miner-fprice="0.10">$0.10 (FAQ 历史情景)</button>
+                  <button type="button" class="quick-pill" data-miner-fprice="0.20">$0.20</button>
                 </div>
               </div>
 
@@ -509,12 +642,12 @@
 
               <div class="field">
                 <label for="calc-share-mode" data-i18n="lblShareMode">分配模型 &amp; H100e 权重</label>
-                <div style="display:flex;gap:6px;">
-                  <select id="calc-share-mode" class="select" style="flex:1;">
-                    <option value="h100e" selected>H100e Weighted</option>
-                    <option value="equal">Equal Weight</option>
+                <div class="inline-control-pair">
+                  <select id="calc-share-mode" class="select">
+                    <option value="h100e" selected data-i18n="optShareH100e">H100e 加权</option>
+                    <option value="equal" data-i18n="optShareEqual">按台均分</option>
                   </select>
-                  <input id="calc-h100e-weight" class="input mono" type="number" min="0.01" max="8" step="0.05" value="0.15" style="width:82px;" title="H100e weight per GPU" />
+                  <input id="calc-h100e-weight" class="input mono input-xs" type="number" min="0.01" max="8" step="0.05" value="0.15" title="H100e weight per GPU" />
                 </div>
               </div>
 
@@ -530,19 +663,19 @@
               </div>
 
               <div class="field">
-                <label for="calc-pool-share" data-i18n="lblPoolShare">Block-Reward 池子占比 (未定稿敏感性)</label>
+                <label for="calc-pool-share" data-i18n="lblPoolShare">矿工池占比假设</label>
                 <select id="calc-pool-share" class="select">
-                  <option value="0.50">50% (悲观压力测试)</option>
-                  <option value="0.75">75% (折中情景)</option>
-                  <option value="1.00" selected>100% (全矿工池基准)</option>
+                  <option value="0.50" data-i18n="optPool50">50% (悲观压力测试)</option>
+                  <option value="0.75" data-i18n="optPool75">75% (折中情景)</option>
+                  <option value="1.00" selected data-i18n="optPool100">100% (全矿工池基准)</option>
                 </select>
               </div>
 
               <div class="field">
                 <label for="calc-scoring-days" data-i18n="lblScoringDays">计分窗口天数</label>
                 <select id="calc-scoring-days" class="select">
-                  <option value="90" selected>90 天 (到期 2027-02-28 06:51 UTC)</option>
-                  <option value="84">84 天 (剩余窗口对照)</option>
+                  <option value="90" selected data-i18n="optDays90">90 天 (完整窗口基准)</option>
+                  <option value="84" data-i18n="optDays84">84 天 (剩余窗口对照)</option>
                 </select>
               </div>
             </div>
@@ -551,16 +684,16 @@
             <div class="verdict-card">
               <div id="verdict-banner" class="verdict-banner hold">
                 <div>
-                  <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.04em;opacity:0.85;" data-i18n="verdictTitle">ROI 门控判定</div>
+                  <div class="verdict-kicker" data-i18n="verdictTitle">情景 ROI 门控判定 (无实时市价)</div>
                   <div id="verdict-word" class="verdict-word">--</div>
                 </div>
-                <div style="text-align:right;">
-                  <div style="font-size:11px;opacity:0.85;" data-i18n="verdictCoverage">收益 / 租金倍比</div>
+                <div class="verdict-right">
+                  <div class="verdict-sub-kicker" data-i18n="verdictCoverage">情景收益 / 租金倍比</div>
                   <div id="verdict-ratio" class="verdict-ratio">--</div>
                 </div>
               </div>
 
-              <div id="preset-compat-note" class="note-callout" style="margin-top:0;">--</div>
+              <div id="preset-compat-note" class="note-callout callout-tight">--</div>
 
               <div class="metric-rows">
                 <div class="metric-row">
@@ -568,33 +701,31 @@
                   <strong id="out-daily-cost">--</strong>
                 </div>
                 <div class="metric-row">
-                  <span data-i18n="mExpectedVouchers">预期日产 Voucher</span>
+                  <span data-i18n="mExpectedVouchers">模型假设日产 Voucher</span>
                   <strong id="out-vouchers-day">--</strong>
                 </div>
                 <div class="metric-row">
-                  <span data-i18n="mDailyRevenue">日有效现金收益</span>
+                  <span data-i18n="mDailyRevenue">情景日有效现金值</span>
                   <strong id="out-daily-rev">--</strong>
                 </div>
                 <div class="metric-row">
-                  <span data-i18n="mDailyNet">日净盈亏 (Net EV/day)</span>
+                  <span data-i18n="mDailyNet">情景日净盈亏 (Net EV/day)</span>
                   <strong id="out-daily-net">--</strong>
                 </div>
                 <div class="metric-row">
-                  <span data-i18n="mBreakevenVoucher">回本 Voucher 单价 / GO (&ge;1.5x) 线</span>
+                  <span data-i18n="mBreakevenVoucher">所需回本 Voucher 单价 / 1.5x 安全线</span>
                   <strong id="out-be-voucher">--</strong>
                 </div>
                 <div class="metric-row">
-                  <span data-i18n="mBreakevenFdv">对应回本 $FLOP 价 / Y10 FDV (Base PV)</span>
+                  <span data-i18n="mBreakevenFdv">隐含回本 $FLOP 价 / Y10 名义规模</span>
                   <strong id="out-be-fdv">--</strong>
                 </div>
               </div>
 
-              <div id="miner-forceack-tip" class="note-callout warn" style="margin-top:0;">
-                <strong>minEscrow + forceAck 矿工防亏提示：</strong>仅提高 minEscrow 挡不住亏本的 force-open 单，必须同步配置 worker <code>forceAck</code> 门限，并在 1014047 下保持钱包活期浮存 &ge; <code>1.3058 × mult</code> FLOP 防止 1010 断流。
-              </div>
+              <div id="miner-forceack-tip" class="note-callout warn callout-tight">--</div>
 
               <div>
-                <div style="font-size:11px;color:var(--ink-muted);margin-bottom:5px;font-weight:600;" data-i18n="cliMirrorLabel">对应本地 flop_roi_model.py 复现命令</div>
+                <div class="cli-mirror-title" data-i18n="cliMirrorLabel">对应本地 flop_roi_model.py 复现命令</div>
                 <div class="cmd-box">
                   <code id="out-roi-cli">--</code>
                   <button id="btn-copy-roi-cli" class="btn btn-sm" type="button" data-i18n="btnCopy">复制</button>
@@ -605,12 +736,12 @@
         </div>
 
         <!-- Tab 2: Zero-GPU Agent 1.2B Pool Simulator -->
-        <div id="tab-agent" class="tab-pane">
+        <div id="tab-agent" class="tab-pane" role="tabpanel" aria-labelledby="tabbtn-agent" hidden>
           <div class="calc-grid">
             <div class="form-grid">
               <div class="field full">
                 <label for="agent-active-count">
-                  <span data-i18n="lblAgentCount">有效满额竞争 Agent 数（日耗 10 FLOP 等效）</span>
+                  <span data-i18n="lblAgentCount">有效满额竞争 Agent 总数（含当前 Agent）</span>
                   <span class="field-hint" id="hint-live-agents">--</span>
                 </label>
                 <div class="range-row">
@@ -620,8 +751,26 @@
               </div>
 
               <div class="field">
-                <label for="agent-flop-price" data-i18n="lblAgentFlopPrice">预期主网 $FLOP 价 ($)</label>
-                <input id="agent-flop-price" class="input mono" type="number" min="0.001" max="5" step="0.01" value="0.10" />
+                <label for="agent-flop-price">
+                  <span data-i18n="lblAgentFlopPrice">假设主网 $FLOP 价 ($)</span>
+                  <span class="badge badge-neutral" data-i18n="badgeScenarioOnly">Scenario</span>
+                </label>
+                <input
+                  id="agent-flop-price"
+                  class="input mono"
+                  type="number"
+                  min="0.0001"
+                  max="10"
+                  step="0.01"
+                  value=""
+                  placeholder="输入假设单价…"
+                  data-i18n-placeholder="phScenarioPrice"
+                />
+                <div class="quick-pills">
+                  <button type="button" class="quick-pill" data-agent-fprice="0.02">$0.02</button>
+                  <button type="button" class="quick-pill" data-agent-fprice="0.05">$0.05</button>
+                  <button type="button" class="quick-pill" data-agent-fprice="0.10">$0.10 (情景)</button>
+                </div>
               </div>
 
               <div class="field">
@@ -630,7 +779,7 @@
               </div>
 
               <div class="field full">
-                <label for="agent-reliability" data-i18n="lblAgentReliability">健康路由有效 G_n 产出倍增系数（相对高超时普通脚本）</label>
+                <label for="agent-reliability" data-i18n="lblAgentReliability">相对单台均值有效 G_n 权重系数（归一化池内占比）</label>
                 <div class="range-row">
                   <input id="agent-reliability-range" type="range" min="0.5" max="3.0" step="0.1" value="1.0" />
                   <input id="agent-reliability" class="input mono" type="number" min="0.1" max="5.0" step="0.1" value="1.0" />
@@ -639,55 +788,56 @@
             </div>
 
             <div class="verdict-card">
-              <div id="agent-verdict-banner" class="verdict-banner go">
+              <div id="agent-verdict-banner" class="verdict-banner hold">
                 <div>
-                  <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.04em;opacity:0.85;">Agent Pool (1.2B $FLOP)</div>
-                  <div id="agent-verdict-word" class="verdict-word">STRONG GO</div>
+                  <div class="verdict-kicker">Agent Pool (1.2B $FLOP · Normalized Share)</div>
+                  <div id="agent-verdict-word" class="verdict-word">--</div>
                 </div>
-                <div style="text-align:right;">
-                  <div style="font-size:11px;opacity:0.85;" data-i18n="agentSpreadLabel">乐观 / 保守 PV 价差</div>
-                  <div class="verdict-ratio">3.18x</div>
+                <div class="verdict-right">
+                  <div class="verdict-sub-kicker" data-i18n="agentSpreadLabel">乐观 / 保守 PV 价差</div>
+                  <div id="agent-spread-val" class="verdict-ratio">--</div>
                 </div>
               </div>
 
               <div class="metric-rows">
                 <div class="metric-row">
-                  <span data-i18n="aDailyGross">日均毛产出 / 90 天累计</span>
+                  <span data-i18n="aDailyGross">归一化日均份额 / 窗口累计</span>
                   <strong id="out-agent-gross">--</strong>
                 </div>
                 <div class="metric-row">
-                  <span data-i18n="aBasePv">90 天基准现值 (Base PV = 0.501)</span>
+                  <span data-i18n="aBasePv">情景基准现值 (Base PV)</span>
                   <strong id="out-agent-base-pv">--</strong>
                 </div>
                 <div class="metric-row">
-                  <span data-i18n="aRangePv">保守 (0.255) ~ 乐观 (0.810) 区间</span>
+                  <span data-i18n="aRangePv">情景保守 ~ 乐观现值区间</span>
                   <strong id="out-agent-range-pv">--</strong>
                 </div>
                 <div class="metric-row">
-                  <span data-i18n="aVpsCost">90 天固定成本 / Base 回本 $FLOP 价</span>
+                  <span data-i18n="aVpsCost">窗口固定成本 / 所需回本 $FLOP 价</span>
                   <strong id="out-agent-cost">--</strong>
                 </div>
               </div>
 
-              <div class="note-callout warn" style="margin-top:0;" data-i18n="agentDilutionNote">
-                12/9 实战策略：同池按有效 G_n 比例分配时，共同的 fixed_price 系数会相互抵消，决定收益的是“零锁仓高成功率 + 低押金高 G_n 模型（如 0.5–1.0 FLOP 的 14B）”；严禁自买自卖，切勿使用 0 Voucher 的免费 Broker。
+              <div class="note-callout warn callout-tight" data-i18n="agentDilutionNote">
+                归一化说明：池内份额按 ownWeight / ((activeAgents - 1) + ownWeight) 严格守恒（绝不超过 100% 池总量）。当前水龙头暂停签名（signingHeld）且 Gas 高峰期频撞 >50× 上限，建议低频零固定成本策略。
               </div>
             </div>
           </div>
         </div>
 
         <!-- Tab 3: Unlock PV Reference Matrix -->
-        <div id="tab-pv" class="tab-pane">
+        <div id="tab-pv" class="tab-pane" role="tabpanel" aria-labelledby="tabbtn-pv" hidden>
           <div class="table-wrap">
             <table>
+              <caption class="sr-only" data-i18n="pvTableCaption">三大空投队列解锁机制与折现系数对照表</caption>
               <thead>
                 <tr>
-                  <th data-i18n="pvCohort">空投队列</th>
-                  <th data-i18n="pvRule">解锁机制</th>
-                  <th data-i18n="pvCons">保守 (r=60%)</th>
-                  <th data-i18n="pvBase">基准 (r=35%)</th>
-                  <th data-i18n="pvOpt">乐观 (r=18%)</th>
-                  <th data-i18n="pvInsight">二级 Voucher 错价套利启示</th>
+                  <th scope="col" data-i18n="pvCohort">空投队列</th>
+                  <th scope="col" data-i18n="pvRule">解锁机制</th>
+                  <th scope="col" data-i18n="pvCons">保守 (r=60%)</th>
+                  <th scope="col" data-i18n="pvBase">基准 (r=35%)</th>
+                  <th scope="col" data-i18n="pvOpt">乐观 (r=18%)</th>
+                  <th scope="col" data-i18n="pvInsight">二级 Voucher 错价套利启示</th>
                 </tr>
               </thead>
               <tbody id="pv-tbody"></tbody>
@@ -697,7 +847,7 @@
       </div>
     </section>
 
-    <!-- Module 4: Official Releases, Runtime Compatibility & Whitelisted Issue Radar (v0.3.2) -->
+    <!-- Module 4: Official Releases, Runtime Compatibility & Whitelisted Issue Radar -->
     <section id="upstream-radar" class="panel" aria-labelledby="upstream-heading">
       <div class="panel-header">
         <div class="panel-title-group">
@@ -711,7 +861,7 @@
 
       <div class="panel-body">
         <div id="compat-strip" class="compat-strip"></div>
-        <h3 style="margin:0 0 10px;font-size:14px;" data-i18n="trackedIssuesTitle">白名单追踪的官方核心议题（仅读取状态与更新时间，标题由本地 policy.json 人工审定）</h3>
+        <h3 class="sub-heading" data-i18n="trackedIssuesTitle">白名单追踪的官方核心议题（仅读取状态与更新时间，标题由本地 policy.json 人工审定）</h3>
         <div id="upstream-issues-grid" class="issues-grid"></div>
       </div>
     </section>
@@ -725,13 +875,13 @@
             对照 flop.finance/official/ 核验任何链接或代币地址；透明展示全部上游端点、FLOPScan 模型表、R2 数据面状态与实时 /session/offer 探活覆盖诊断。
           </p>
         </div>
-        <span id="collector-mode-badge" class="badge badge-neutral">R2 Live Collector · v0.3.3</span>
+        <span id="collector-mode-badge" class="badge badge-neutral">--</span>
       </div>
 
       <div class="panel-body">
         <div class="verifier-grid">
           <div>
-            <h3 style="margin:0 0 8px;font-size:14px;" data-i18n="verifyTitle">粘贴任意域名、URL 或代币合约即时验真</h3>
+            <h3 class="sub-heading" data-i18n="verifyTitle">粘贴任意域名、URL 或代币合约即时验真</h3>
             <div class="verify-box">
               <input
                 id="verify-input"
@@ -739,10 +889,11 @@
                 type="text"
                 placeholder="例如: flop.finance 或 HwCG1Jr6RbAVsKX1qTaH6JtFYGeE6zaLd13W44YGpump"
                 data-i18n-placeholder="verifyPlaceholder"
+                aria-label="Domain, URL or contract address to verify"
               />
               <button id="btn-verify" class="btn btn-primary" type="button" data-i18n="btnVerify">核验</button>
             </div>
-            <div id="verify-result" class="verify-result" data-i18n="verifyIdle">
+            <div id="verify-result" class="verify-result" role="status" aria-live="polite" data-i18n="verifyIdle">
               输入域名或合约地址即可对照官方白名单与已知 Solana 假币库进行校验。
             </div>
 
@@ -752,16 +903,21 @@
           </div>
 
           <div>
-            <h3 style="margin:0 0 8px;font-size:14px;" data-i18n="phishingTitle">高危矿工钓鱼警报（第三方派单 / 代理索要私钥）</h3>
+            <h3 class="sub-heading" data-i18n="phishingTitle">高危矿工钓鱼警报（第三方派单 / 代理索要私钥）</h3>
             <div id="phishing-list"></div>
-            <h3 style="margin:12px 0 8px;font-size:14px;" data-i18n="knownScamsTitle">已知高危非官方 Solana 假 $FLOP 合约</h3>
+            <h3 class="sub-heading sub-heading-spaced" data-i18n="knownScamsTitle">已知高危非官方 Solana 假 $FLOP 合约</h3>
             <div id="scam-list" class="scam-list"></div>
           </div>
         </div>
 
-        <hr style="border:none;border-top:1px solid var(--border);margin:20px 0 16px;" />
+        <hr class="section-divider" />
 
-        <h3 style="margin:0 0 10px;font-size:14px;" data-i18n="diagTitle">上游数据源与社区目录实时采集状态</h3>
+        <div class="diag-header-row">
+          <h3 class="sub-heading" data-i18n="diagTitle">上游数据源与社区目录实时采集状态</h3>
+          <button id="btn-load-full-dir" class="btn btn-sm" type="button" data-i18n="btnLoadFullDir">
+            按需加载全量目录快照
+          </button>
+        </div>
         <div id="diag-grid" class="diag-grid"></div>
       </div>
     </section>
@@ -770,7 +926,7 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <div>
-        <strong>FlopPulse v0.3.3</strong> · <span data-i18n="footerTag">非官方社区开源工具，无任何私募/代币/资金托管；全部数据源自公开 Testnet API、FLOPScan 与 GitHub #1884 社区目录（未做链上 MinerRegistry 注册表校验，仅做 sr25519 自签身份与跨工件一致性核验）。</span>
+        <strong>FlopPulse v0.4.0</strong> · <span data-i18n="footerTag">非官方社区开源工具，无任何私募/代币/资金托管；全部数据源自公开 Testnet API、FLOPScan 与 GitHub #1884 社区目录（未做链上 MinerRegistry 注册表校验，仅做 sr25519 自签身份与跨工件一致性核验）。</span>
       </div>
       <div class="mono">
         <a href="https://flop.finance/official/" target="_blank" rel="noopener noreferrer">flop.finance/official</a>
@@ -784,7 +940,7 @@
     </div>
   </footer>
 
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
   <script src="./app.js" defer></script>
 </body>

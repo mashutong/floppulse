@@ -64,11 +64,14 @@ def publish_directory_to_r2(
     token: str,
     policy_path: Path | None = None,
     timeout: float = 20.0,
+    allow_untrusted: bool = False,
 ) -> dict[str, Any]:
     """Read local data_dir feeds, validate strict JSON, and atomically publish to R2."""
     snap_path = data_dir / "snapshot.json"
+    catalog_path = data_dir / "catalog.json"
     routes_path = data_dir / "routes.json"
     health_path = data_dir / "health.json"
+    offers_path = data_dir / "offers.json"
     upstream_path = data_dir / "upstream.json"
 
     for req_file in (snap_path, routes_path, health_path):
@@ -82,6 +85,28 @@ def publish_directory_to_r2(
     snapshot = json.loads(snap_bytes.decode("utf-8"))
     json.loads(routes_bytes.decode("utf-8"))
     json.loads(health_bytes.decode("utf-8"))
+
+    net = snapshot.get("network") if isinstance(snapshot.get("network"), dict) else {}
+    if not allow_untrusted and net.get("finalized_block") is None:
+        raise RuntimeError(
+            "Refusing to publish total-RPC-blackout snapshot (finalized_block=None) to R2; pass --allow-untrusted to override."
+        )
+
+    if catalog_path.exists():
+        catalog_bytes = catalog_path.read_bytes()
+        json.loads(catalog_bytes.decode("utf-8"))
+    else:
+        catalog_bytes = (
+            json.dumps(collect.build_catalog_feed(snapshot), indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+        ).encode("utf-8")
+
+    if offers_path.exists():
+        offers_bytes = offers_path.read_bytes()
+        json.loads(offers_bytes.decode("utf-8"))
+    else:
+        offers_bytes = (
+            json.dumps(collect.build_offers_feed(snapshot), indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+        ).encode("utf-8")
 
     snapshot_id = str(snapshot.get("snapshot_id") or "").strip()
     if not snapshot_id:
@@ -111,16 +136,20 @@ def publish_directory_to_r2(
     # Stage 1: Upload immutable versioned snapshot bundle + upstream + root mirrors
     upload_plan: list[tuple[str, bytes]] = [
         (f"snapshots/{snapshot_id}/snapshot.json", snap_bytes),
+        (f"snapshots/{snapshot_id}/catalog.json", catalog_bytes),
         (f"snapshots/{snapshot_id}/routes.json", routes_bytes),
         (f"snapshots/{snapshot_id}/health.json", health_bytes),
+        (f"snapshots/{snapshot_id}/offers.json", offers_bytes),
     ]
     if upstream_bytes is not None:
         upload_plan.append(("upstream.json", upstream_bytes))
     upload_plan.extend(
         [
             ("snapshot.json", snap_bytes),
+            ("catalog.json", catalog_bytes),
             ("routes.json", routes_bytes),
             ("health.json", health_bytes),
+            ("offers.json", offers_bytes),
         ]
     )
 
@@ -152,6 +181,11 @@ def main(argv: list[str] | None = None) -> int:
         default=os.environ.get("FLOPPULSE_R2_INGEST_URL", DEFAULT_INGEST_URL),
     )
     parser.add_argument("--timeout", type=float, default=20.0)
+    parser.add_argument(
+        "--allow-untrusted",
+        action="store_true",
+        help="Permit publishing a snapshot with finalized_block=None (emergency override only)",
+    )
     args = parser.parse_args(argv)
 
     token = (os.environ.get("FLOPPULSE_R2_INGEST_TOKEN") or "").strip()
@@ -165,6 +199,7 @@ def main(argv: list[str] | None = None) -> int:
         token=token,
         policy_path=args.policy,
         timeout=max(5.0, args.timeout),
+        allow_untrusted=args.allow_untrusted,
     )
     print(
         f"[FlopPulse R2] Published {res['snapshot_id']} ({len(res['uploaded_keys'])} objects) "

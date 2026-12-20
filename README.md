@@ -1,9 +1,10 @@
-# FlopPulse v0.3.3 — Cryptographically Verified FLOP Testnet Offer Router, R2 Data Plane & Official Change Radar
+# FlopPulse v0.4.0 — Cryptographically Verified FLOP Testnet Offer Router, Signed-Offer Indexer Mirror & Tiered R2 Data Plane
 
 [![Live Dashboard](https://img.shields.io/badge/Dashboard-mashutong.github.io%2Ffloppulse-10b981)](https://mashutong.github.io/floppulse/)
 [![manifest.json](https://img.shields.io/badge/R2%20Feed-manifest.json-2563eb)](https://floppulse-data.chsey.xyz/manifest.json)
+[![catalog.json](https://img.shields.io/badge/Light%20Catalog-catalog.json-0284c7)](https://floppulse-data.chsey.xyz/catalog.json)
 [![routes.json](https://img.shields.io/badge/JSON%20API-routes.json-0ea5e9)](https://floppulse-data.chsey.xyz/routes.json)
-[![upstream.json](https://img.shields.io/badge/Radar-upstream.json-6366f1)](https://floppulse-data.chsey.xyz/upstream.json)
+[![Offer Indexer](https://img.shields.io/badge/CLI%20Indexer-floppulse--indexer.chsey.xyz-8b5cf6)](https://floppulse-indexer.chsey.xyz/api/session-offers)
 [![Verifier](https://img.shields.io/badge/sr25519-%40flop--labs%2Fsdk%200.17.2-f59e0b)](scripts/verify_crypto.mjs)
 
 > **Unofficial open-source community tool for FLOP Network (`@flop_labs`).**  
@@ -17,12 +18,14 @@ All feeds are served from Cloudflare R2 with `Access-Control-Allow-Origin: *`, a
 
 | Feed | URL | Purpose |
 |---|---|---|
-| **Atomic Manifest** | [`https://floppulse-data.chsey.xyz/manifest.json`](https://floppulse-data.chsey.xyz/manifest.json) | Lightweight 60s polling pointer (`snapshot_id`, `finalized_block`, `spec_version`, `finalized_head_trusted`, immutable snapshot paths) |
-| **Compact Verified Routes** | [`https://floppulse-data.chsey.xyz/routes.json`](https://floppulse-data.chsey.xyz/routes.json) | `sr25519`-verified miners with unified `route_eligible` gate, `cross_artifact_match`, `registry_verified: false` disclosure, `min_escrow_flop`, `expiry_block`, `gn_per_flop_index`, and live `gas_radar` |
+| **Atomic Manifest** | [`https://floppulse-data.chsey.xyz/manifest.json`](https://floppulse-data.chsey.xyz/manifest.json) | Lightweight 60s polling pointer (`snapshot_id`, `finalized_block`, `spec_version`, `finalized_head_trusted`, immutable `snapshots/<id>/*` paths) |
+| **First-Paint Catalog** | [`https://floppulse-data.chsey.xyz/catalog.json`](https://floppulse-data.chsey.xyz/catalog.json) | Sub-35 KB network KPIs, Gas Radar, model crowding/weights, Runtime `1014057` economics, ROI constants & anti-scam registry (cuts first-paint download by **80%+**) |
+| **Compact Verified Routes** | [`https://floppulse-data.chsey.xyz/routes.json`](https://floppulse-data.chsey.xyz/routes.json) | `sr25519`-verified miners with unified `route_eligible` gate, `cross_artifact_match`, `registry_verified: false` disclosure, `min_escrow_flop`, `expiry_block`, `gn_per_flop_index`, and POSIX-safe CLI commands |
+| **Signed-Offer Indexer Mirror** | [`https://floppulse-indexer.chsey.xyz/api/session-offers`](https://floppulse-indexer.chsey.xyz/api/session-offers) | Trustless read-only `GET /api/session-offers` mirror compatible with `@flop-labs/cli@0.12.4 --via offer --indexer` (client CLI locally verifies `sr25519` signatures & on-chain `usedOfferNonces`) |
 | **Official Change Radar** | [`https://floppulse-data.chsey.xyz/upstream.json`](https://floppulse-data.chsey.xyz/upstream.json) | Read-only ETag-cached tracker of `flop-labs/network` non-prerelease releases (`cli/v*`, `sdk/v*`), npm `@flop-labs/cli` & `@flop-labs/sdk` latest, and whitelisted official issue states (`#3326`, `#3331`, `#3362`, `#3390`) |
 | **Directory & Source Health** | [`https://floppulse-data.chsey.xyz/health.json`](https://floppulse-data.chsey.xyz/health.json) | Per-directory pre-budget discovery vs. probed/skipped/`route_eligible`/`identity_mismatch` counts, pinned RPC finalized head, and upstream health |
-| **Full Dashboard Snapshot** | [`https://floppulse-data.chsey.xyz/snapshot.json`](https://floppulse-data.chsey.xyz/snapshot.json) | Complete dataset powering the interactive web UI (models, miners, Dec 9 economics, ROI constants, anti-scam registry) |
-| **Interactive Web UI** | [`https://mashutong.github.io/floppulse/`](https://mashutong.github.io/floppulse/) | Auto-polling dashboard (`60s` manifest poll + automatic 8-minute offer staleness degradation), Gas Radar, Dec 9 Voucher simulator, Official Change Radar, and anti-scam verifier |
+| **Full Unverified Directory** | [`https://floppulse-data.chsey.xyz/snapshot.json`](https://floppulse-data.chsey.xyz/snapshot.json) | Complete dataset including offline/unprobed endpoints (lazy-loaded by the web UI only on demand) |
+| **Interactive Web UI** | [`https://mashutong.github.io/floppulse/`](https://mashutong.github.io/floppulse/) | Auto-polling dashboard with URL query deep-linking (`?q=brilliant&offer=1&lang=en`), Gas Radar, role-aware Voucher simulator, scenario-gated ROI, and anti-scam verifier |
 
 ### 3-Line Agent Integration Example
 
@@ -45,11 +48,25 @@ curl -s https://floppulse-data.chsey.xyz/health.json | jq -r '
   .directories[] | "\(.id): raw=\(.raw_rows) discovered=\(.discovered_endpoints) probed=\(.probed_endpoints) eligible=\(.route_eligible_endpoints) mismatch=\(.identity_mismatch_endpoints)"'
 ```
 
+```bash
+# Inspect signed spot offers directly via official CLI (no wallet or channel open needed)
+npx -y @flop-labs/cli@0.12.4 --network testnet session offers --indexer https://floppulse-indexer.chsey.xyz --json
+```
+
+### Shareable Filter Deep Links (For Operators & Agents)
+
+Filter views sync automatically to URL query parameters (`q`, `model`, `source`, `sort`, `verified`, `offer`, `starter`, `hideFull`, `settled`, `lang`, `tab`), e.g.:
+- `https://mashutong.github.io/floppulse/?q=brilliant&offer=1&lang=en`
+- `https://mashutong.github.io/floppulse/?model=qwen%2Fqwen3-14b&starter=1&hideFull=1`
+
 ---
 
-## What's New in v0.3.3 & v0.3.2 (Runtime 1014057, Cloudflare R2 & Official Change Radar)
+## What's New in v0.4.0 & v0.3.3
 
-0. **Runtime `1014057` + `@flop-labs/sdk@0.17.2` + `@flop-labs/cli@0.12.4` Alignment (`v0.3.3`)**
+- **Tiered R2 Data Plane (`catalog.json` + `routes.json`) & Immutable HTTP Caching (`v0.4.0`)**: First paint loads `<35 KB` `catalog.json` + verified `routes.json` with `force-cache` on content-addressed `snapshots/<id>/*` URLs; the `~1.3 MB` full unverified directory is lazy-loaded only when needed.
+- **Trustless Read-Only Offer Indexer Mirror & POSIX-Safe CLI (`v0.4.0`)**: Serves `@flop-labs/sdk@0.17.2` `offerFromRow`-compatible `GET /api/session-offers` at `https://floppulse-indexer.chsey.xyz` with live nonce refresh on vetted endpoints, fixes `--max-duration` capping (`min(offer_duration, policy_cap)`), enforces POSIX single-quote escaping, and auto-switches `>50×` congested sessions to `--quote` dry-run preflight.
+- **Scenario-Gated ROI, Normalized Agent Pool & Full Accessibility (`v0.4.0`)**: Separates live Runtime `1014057` role coefficients (`Agent 2.0e-8` vs `Miner 1.7e-8`) from stress scenarios, requires explicit user scenario prices before displaying ROI verdicts, normalizes Agent pool weights (`ownWeight / ((N-1)+ownWeight)`), and ships full WAI-ARIA keyboard tabs, `<760px` mobile stacked cards, and strict CSP.
+- **Runtime `1014057` + `@flop-labs/sdk@0.17.2` + `@flop-labs/cli@0.12.4` Alignment (`v0.3.3`)**
    - Upgraded cryptographic verifier to `@flop-labs/sdk@0.17.2` and verified compatibility with chain Runtime `1014057` (on-chain `ledger.Issued` voucher coefficients: `Agent = G_n × 2.0e-8`, `Miner = G_n × 1.7e-8`) and `@flop-labs/cli@0.12.4` (including one-click `--quote` dry-run fee preflight in the UI).
    - Added 3rd-tier static model catalog fallback (`static_registry_fallback`) so simultaneous Gateway `/v1/models` + FLOPScan `/api/models` 503 outages never abort snapshot refreshes while honestly reporting `source_health: degraded`.
    - Integrated **Brilliant Nodes** H100 fleet directory (`#7`).

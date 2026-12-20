@@ -1,9 +1,15 @@
 {
   "name": "floppulse-ingest",
   "main": "worker.js",
-  "compatibility_date": "2026-12-13",
+  "compatibility_date": "2026-12-20",
   "workers_dev": true,
   "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "floppulse-indexer.chsey.xyz",
+      "custom_domain": true
+    }
+  ],
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
