@@ -65,6 +65,14 @@
       "url": "https://dash.mn.brilliantnodes.com/api/miners",
       "kind": "miners_api",
       "homepage": "https://dash.mn.brilliantnodes.com"
+    },
+    {
+      "id": "outcrop-vc",
+      "name": "outcrop.vc Fleet",
+      "operator": "outcrop.vc",
+      "url": "https://flop.outcrop.vc/api/miners",
+      "kind": "miners_api",
+      "homepage": "https://flop.outcrop.vc/api/miners"
     }
   ],
   "seed_endpoints": [
