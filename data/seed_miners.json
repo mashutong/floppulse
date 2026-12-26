@@ -116,6 +116,76 @@
       "model": "qwen/qwen3-8b",
       "source": "operator-pr",
       "operator": "dtmvycmcsd-code"
+    },
+    {
+      "endpoint": "https://m1.flopchat.io",
+      "miner": "5DCWpAi9CTaT2QALiHiiyEzWQCcd9SzAfK8ExRBNXu4kEiV3",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Degenerd19"
+    },
+    {
+      "endpoint": "https://m2.flopchat.io",
+      "miner": "5HJxdxY2r2CYkVn7rQY25V4znQYpvyYyt8sqMgg7N5oNQBCa",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Degenerd19"
+    },
+    {
+      "endpoint": "https://m10.flopchat.io",
+      "miner": "5CK4NEQCA6d2FaMFXkN1Se4oFSkfnxvGpbVnUGsrkZ7y6SfV",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Degenerd19"
+    },
+    {
+      "endpoint": "https://m3.degenerd.duckdns.org",
+      "miner": "5EPVdF3N8v58CrH41dMn4vauN7ffBq1zr3nZGcFJJntFNfqf",
+      "model": "qwen/qwen3-4b",
+      "source": "operator-pr",
+      "operator": "Degenerd19"
+    },
+    {
+      "endpoint": "https://m4.degenerd.duckdns.org",
+      "miner": "5GWUzoduj8GdNp7qv44TF5P6cRxHoJNAd2STJGQzNfjxn33p",
+      "model": "qwen/qwen3-4b",
+      "source": "operator-pr",
+      "operator": "Degenerd19"
+    },
+    {
+      "endpoint": "https://flopm5.duckdns.org",
+      "miner": "5ENY3o7zqVJAQUvZCFTRkk7hxhDk2SAWQgb5cJ6Yt82xysKb",
+      "model": "qwen/qwen3-4b",
+      "source": "operator-pr",
+      "operator": "Degenerd19"
+    },
+    {
+      "endpoint": "https://m6.degenerd.duckdns.org",
+      "miner": "5GeJutPfvfBhuw5mk8bRMmpKU4LQuxMFpWjSmqBsr1nqXDw2",
+      "model": "qwen/qwen3-4b",
+      "source": "operator-pr",
+      "operator": "Degenerd19"
+    },
+    {
+      "endpoint": "https://m7.degenerd.duckdns.org",
+      "miner": "5FjF2JMoU8Z5Twc2nRKyMTV3QTV6R61Zh9MWhT3xGsmqytk8",
+      "model": "qwen/qwen3-4b",
+      "source": "operator-pr",
+      "operator": "Degenerd19"
+    },
+    {
+      "endpoint": "https://m8.degenerd.duckdns.org",
+      "miner": "5Ea1Nk1JZnpFJiqodLobPFas3iq4h7d6ZWH5ikikK16bXBHt",
+      "model": "qwen/qwen3-4b",
+      "source": "operator-pr",
+      "operator": "Degenerd19"
+    },
+    {
+      "endpoint": "https://m9.degenerd.duckdns.org",
+      "miner": "5DAaBrmJBKC5YkRVAyxxQzvjiRTd6zk4Xv51FxKk8mg8Gg7d",
+      "model": "qwen/qwen3-4b",
+      "source": "operator-pr",
+      "operator": "Degenerd19"
     }
   ],
   "anti_scam": {
