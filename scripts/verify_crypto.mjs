@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
  * FlopPulse official sr25519 cryptographic verifier for:
- *  1) POST /session/info-proof (v1 & v2, byte-identical to @flop-labs/sdk@0.17.1 miner-admission.js)
+ *  1) POST /session/info-proof (v1, v2 & optional flop-session-self-report-v1, byte-identical to @flop-labs/sdk@0.19.0 miner-admission.js)
  *  2) POST /session/offer (via @flop-labs/sdk/compute-channel/offer-crypto)
  *
  * Returns cryptographic verification booleans PLUS canonical identity-binding fields
- * (`account_ss58`, `enclave_key_hex`, `model_hash_hex`, `precision`, `miner_matches_expected`)
+ * (`account_ss58`, `enclave_key_hex`, `model_hash_hex`, `precision`, `miner_matches_expected`,
+ *  `self_reported_zero_data_retention`)
  * so the Python collector can enforce cross-artifact identity consistency strictly.
  */
 
@@ -15,15 +16,16 @@ import { hexToU8a, isHex, u8aConcat, u8aToHex } from "@polkadot/util";
 import { blake2AsU8a, decodeAddress, encodeAddress, sr25519Verify } from "@polkadot/util-crypto";
 
 const require = createRequire(import.meta.url);
-let INSTALLED_SDK_VERSION = "0.17.2";
+let INSTALLED_SDK_VERSION = "0.19.0";
 try {
-  INSTALLED_SDK_VERSION = require("@flop-labs/sdk/package.json")?.version || "0.17.2";
+  INSTALLED_SDK_VERSION = require("@flop-labs/sdk/package.json")?.version || "0.19.0";
 } catch {
-  INSTALLED_SDK_VERSION = "0.17.2";
+  INSTALLED_SDK_VERSION = "0.19.0";
 }
 
 const SESSION_INFO_DOMAIN = "flop-session-info-v1";
 const SESSION_INFO_V2_DOMAIN = "flop-session-info-v2";
+const SESSION_SELF_REPORT_DOMAIN = "flop-session-self-report-v1";
 const MODEL_IDENTITY_DOMAIN = "flop-model-identity-v1";
 const textEncoder = new TextEncoder();
 
@@ -128,6 +130,41 @@ function sessionInfoMessage(challenge, info) {
   );
 }
 
+function selfReportedZeroDataRetentionMessage(challenge, info) {
+  return u8aConcat(
+    textEncoder.encode(SESSION_SELF_REPORT_DOMAIN),
+    challenge,
+    info.genesisHash,
+    info.account,
+    info.enclaveKey,
+    modelIdentityHash(info.modelIdentity),
+    new Uint8Array([1])
+  );
+}
+
+function verifySelfReportedZeroDataRetention(claim, challenge, info) {
+  if (
+    !claim ||
+    typeof claim !== "object" ||
+    Array.isArray(claim) ||
+    Object.keys(claim).length !== 2 ||
+    claim.zero_data_retention !== true
+  ) {
+    return false;
+  }
+  const signature = hexField(claim.signature, 64);
+  if (!signature || isAllZero(signature)) return false;
+  try {
+    return sr25519Verify(
+      selfReportedZeroDataRetentionMessage(challenge, info),
+      signature,
+      info.enclaveKey
+    );
+  } catch {
+    return false;
+  }
+}
+
 function verifyInfoProofItem(item, expectedGenesisBytes) {
   const proof = item?.proof;
   if (!proof || typeof proof !== "object") {
@@ -208,6 +245,10 @@ function verifyInfoProofItem(item, expectedGenesisBytes) {
     sigOk = false;
   }
 
+  const selfReportedZdr = sigOk
+    ? verifySelfReportedZeroDataRetention(proof.self_reported, challenge, info)
+    : false;
+
   const identityFields = {
     account_ss58: accountSs58,
     account_hex: bareHex(account),
@@ -216,6 +257,7 @@ function verifyInfoProofItem(item, expectedGenesisBytes) {
     precision_code: modelIdentity.precision,
     miner_matches_expected: minerMatchesExpected,
     proof_version: backend ? 2 : 1,
+    self_reported_zero_data_retention: selfReportedZdr,
   };
 
   if (!sigOk) {

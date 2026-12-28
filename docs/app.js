@@ -1,4 +1,4 @@
-/* FlopPulse v0.4.0 Frontend Engine — Tiered R2 Feeds, POSIX-Safe CLI, Scenario-Gated ROI & Deep Links */
+/* FlopPulse v0.4.1 Frontend Engine — Tiered R2 Feeds, POSIX-Safe CLI, Scenario-Gated ROI & Deep Links */
 "use strict";
 
 const GATEWAY_MODELS_URL = "https://gateway.testnet.flop.network/v1/models";
@@ -30,7 +30,10 @@ const MODEL_GN_FALLBACK = {
   "qwen/qwen3-8b": 17,
   "qwen/qwen2.5-7b-instruct": 16,
   "qwen/qwen2.5-coder-7b-instruct": 16,
+  "thinkingmachines/inkling-2-mini": 10,
   "qwen/qwen3-4b": 9,
+  "dealignai/qwen4-35b-a3b-uncensored-nvfp4": 7,
+  "qwen/qwen4-35b-a3b-fp8": 7,
   "qwen/qwen3-30b-a3b-fp8": 7,
   "qwen/qwen3-30b-a3b-instruct-2507-fp8": 7,
   "qwen/qwen3-coder-30b-a3b-instruct-fp8": 7,
@@ -43,7 +46,7 @@ const I18N = {
     scamBannerText:
       "无主网 $FLOP 代币、无官方 Discord/TG/Reddit；严防 Solana 假币 HwCG1Jr...pump / NyHj4o7...pump，并严禁向任何第三方派单/代理钓鱼站提交矿工私钥！",
     scamCheckBtn: "核验域名 / 合约",
-    brandSub: "FLOP Testnet v0.4.0 实时 Offer 路由与签名报价镜像",
+    brandSub: "FLOP Testnet v0.4.1 实时 Offer 路由与签名报价镜像",
     navGas: "Gas 冲击雷达",
     navRouter: "实时 Offer 路由",
     navCrowding: "模型权重雷达",
@@ -53,7 +56,7 @@ const I18N = {
     btnLiveRefresh: "同步 R2 快照",
     heroTitle: "FLOP Testnet 实时 Offer 报价路由与 12/9 算力效率指挥台",
     heroLead:
-      "v0.4.0 采用 R2 分层按需加载（catalog + routes 首屏瘦身 80%+），内置无信任只读 Offer Indexer 镜像使 CLI 0.12.4 --via offer 开箱即用，强制执行 POSIX 参数转义、同块终局 RPC 锚定与 sr25519 跨工件身份核验。",
+      "v0.4.1 对齐 Runtime 1014058、@flop-labs/sdk 0.19.0 与 CLI 0.14.0，采用 R2 分层按需加载（catalog + routes 首屏瘦身 80%+），内置无信任只读 Offer Indexer 镜像使 --via offer 开箱即用，强制执行 POSIX 参数转义、同块终局 RPC 锚定与 sr25519 跨工件身份核验。",
     snapshotTimeLabel: "快照时间 (UTC):",
     genesisLabel: "创世哈希:",
     kpiBlock: "终局区块 / Runtime",
@@ -68,7 +71,7 @@ const I18N = {
     gasWindowLabel: "Agent 交易窗口 / 预估 Gas",
     brokerLabel: "免费公共 Broker 健康",
     brokerZeroVoucherNote:
-      "免费 Broker 调用得 0 Agent Voucher；keygen 近期见 #2976 (client_address_unknown)",
+      "免费/充值 Broker 调用均得 0 Agent Voucher（仅限水龙头资金消费计分）；keygen 见 #2976",
     routerHeading: "1. 聚合矿工验签 & 实时 /session/offer 报价路由",
     routerDesc:
       "聚合 #1884 全部社区目录，强制执行 sr25519 验签 + info-proof/offer 跨工件身份一致校验 + 终局块过期检查；通过无信任只读 --indexer 镜像签发可直接运行的 --via offer 命令。",
@@ -103,7 +106,7 @@ const I18N = {
     thOnchain: "24h 完成率 / 成交",
     thAction: "直连命令",
     routerFootnote:
-      "安全边界：v0.4.0 仅对同时满足「同块终局 RPC 可信 + sr25519 验签通过 + info-proof/offer 身份完全一致 + 报价未过期且非粉尘」的节点生成 --via offer --indexer 命令（客户端 CLI 会在本地重验矿工 sr25519 签名并核查链上 usedOfferNonces）；registry_verified=false（未做链上 MinerRegistry 校验），绝不签发 --via auto。严禁路由至自控矿工（miner != agent）。",
+      "安全边界：v0.4.1 仅对同时满足「同块终局 RPC 可信 + sr25519 验签通过 + info-proof/offer 身份完全一致 + 报价未过期且非粉尘」的节点生成 --via offer --indexer 命令（客户端 CLI 会在本地重验矿工 sr25519 签名并核查链上 usedOfferNonces）；registry_verified=false（未做链上 MinerRegistry 校验），绝不签发 --via auto。严禁路由至自控矿工（miner != agent）。",
     crowdingHeading: "2. 全网模型拥挤度、显存门槛与 12/9 算力权重雷达",
     crowdingDesc:
       "融合 gateway.testnet.flop.network/v1/models（支持浏览器直连 CORS *）与 FLOPScan 链上注册表 /api/models（权威 gflopsPerToken、minVramGb 与最低实时 Offer 价）。",
@@ -112,7 +115,7 @@ const I18N = {
       "12/9 新规策略提示：Voucher 改为按 G_n 计分后，qwen3-30b-a3b / qwen3-coder-30b-a3b 等 MoE 模型虽挂 30B 之名但仅 7 G_n/tok（不到 8B 的一半），切勿误当高产模型！Agent 优先选择供给充足的低押金 qwen/qwen3-14b (30 G_n/tok, 0.5–1.0 FLOP)，有空位时择优 qwen/qwen3-32b-fp8 (66 G_n/tok)。",
     roiHeading: "3. 12/9 新规算力/押金模拟器 & 情景估值 ROI 门控",
     roiDesc:
-      "内置 Runtime 1014057 链上实装双角色系数（Agent 2.0e-8 / Miner 1.7e-8）与历史假设情景测算；无实时代币价格时严格要求手动输入情景单价后才输出收益倍比与回本结论。",
+      "内置 Runtime 1014058 链上实装双角色系数（Agent 2.0e-8 / Miner 推理费 1.7e-8 + 区块奖励周期池）与历史假设情景测算；无实时代币价格时严格要求手动输入情景单价后才输出收益倍比与回本结论。",
     roiSyncBadge: "情景门控 + flop_roi_model 对齐",
     tabDec9: "12/9 新规 Voucher 模拟器",
     tabMiner: "矿工云卡情景 ROI (@mycndota)",
@@ -144,9 +147,9 @@ const I18N = {
     vsimMEfficiency: "每 1 FLOP 押金买到的算力",
     vsimMVs25: "对比 2.50 FLOP 高押金节点效率",
     vsimFootnote:
-      "口径说明：Runtime 1014057 链上实装 Agent = G_n × 2.0e-8、Miner = G_n × 1.7e-8 实时签发 Voucher（0.50 FLOP 对应 25M G_n 上限；相同算力下高押金不会多拿 Voucher）。历史会话重算 cutoff 与超大 prefill 上限仍待 #3326 / #3331 / #3362 定稿。",
+      "口径说明：Runtime 1014058 链上实装 Agent = G_n × 2.0e-8（须使用水龙头领水资金消费）、MinerInferenceFee = G_n × 1.7e-8（另自区块 #1,729,879 起每 86,400 块按协商成交 G_n 瓜分 75% 区块奖励）；0.50 FLOP 对应 25M G_n 上限。重算细节见 #3326 / #3331 / #3362。",
     minerDec9RiskBanner:
-      "12/9 历史策略警示：Runtime 1014057 当前 MinerBlockReward=0，链上发券完全取决于实际成交推理 G_n（私密 32B-FP8 集群高度集中），且面临 2 小时 TOPLOC 100% 罚没红线；下方 H100e 矿池均分模型仅作「历史政策 / 用户假设情景」成本回本线测算，无实时代币市场价！",
+      "矿工激励实装提示：自区块 #1,729,879 (12/21) 起 MinerBlockReward 已正式激活——每 86,400 块 (~33h) 矿工按协商结算 G_n 占比瓜分周期 75% 区块奖励，叠加实时 MinerInferenceFee = G_n × 1.7e-8（超时、强平与自刷得 0 券，且面临 2 小时 TOPLOC 100% 罚没红线）。下方 H100e 均分模型仅作用户假设情景回本线参考，无实时代币市价！",
     badgeHistoricalModel: "历史 H100e 均分模型",
     badgeScenarioOnly: "假设情景",
     phScenarioPrice: "输入假设单价…",
@@ -193,7 +196,7 @@ const I18N = {
     aRangePv: "情景保守 ~ 乐观现值区间",
     aVpsCost: "窗口固定成本 / 所需回本 $FLOP 价",
     agentDilutionNote:
-      "归一化说明：池内份额按 ownWeight / ((activeAgents - 1) + ownWeight) 严格守恒（绝不超过 100% 池总量）。当前水龙头暂停签名（signingHeld）且 Gas 高峰期频撞 >50× 上限，建议低频零固定成本策略。",
+      "归一化说明：池内份额按 ownWeight / ((activeAgents - 1) + ownWeight) 严格守恒（绝不超过 100% 池总量）。当前水龙头正常开放（55M FLOP/天上限），仅水龙头资金消费可获 Agent Voucher（自充 FLOP 的 Broker 得 0 券）；链上费率常驻 100× (>50× SDK 预检上限，见 #4588)，建议零固定成本策略。",
     pvTableCaption: "三大空投队列解锁机制与折现系数对照表",
     pvCohort: "空投队列",
     pvRule: "解锁机制",
@@ -213,7 +216,7 @@ const I18N = {
     btnVerify: "核验",
     verifyIdle: "输入域名或合约地址即可对照官方白名单与已知 Solana 假币库进行校验。",
     miningRedline:
-      "矿工 100% 罚没红线：严禁在 Google Colab 或抢占式 Spot 实例上挖矿。官方矿工包要求 Linux + NVIDIA CUDA（14B 需 ≥28GB、32B-FP8 需 ≥32GB）、持久化 evidence.key / enclave.seed、公网 DNS (TCP 80/443) 与 2 小时审计响应。",
+      "矿工 100% 罚没红线：严禁在 Google Colab 或抢占式 Spot 实例上挖矿。官方矿工栈现支持 Linux + NVIDIA CUDA（14B 需 ≥28GB、32B-FP8 需 ≥32GB）、Intel Gaudi 2 (Qwen3-8B) 及 Apple Silicon Mac (macOS 27+ MLX 人工审核赞助)；必须持久化 evidence.key / enclave.seed、具备公网 HTTPS (TCP 443) 并保持 2 小时审计响应。",
     phishingTitle: "高危矿工钓鱼警报（第三方派单 / 代理索要私钥）",
     knownScamsTitle: "已知高危非官方 Solana 假 $FLOP 合约",
     diagTitle: "上游数据源与社区目录实时采集状态",
@@ -227,7 +230,7 @@ const I18N = {
     scamBannerText:
       "NO mainnet $FLOP token & NO official Discord/TG/Reddit. Beware fake Solana tokens HwCG1Jr...pump / NyHj4o7...pump AND third-party order-referral/proxy phishing sites asking miners for private keys!",
     scamCheckBtn: "Verify Domain / Token",
-    brandSub: "FLOP Testnet v0.4.0 Live Offer Router & Offer Indexer Mirror",
+    brandSub: "FLOP Testnet v0.4.1 Live Offer Router & Offer Indexer Mirror",
     navGas: "Gas Radar",
     navRouter: "Live Offer Router",
     navCrowding: "Model Weights",
@@ -237,7 +240,7 @@ const I18N = {
     btnLiveRefresh: "Sync R2 Live",
     heroTitle: "FLOP Testnet Live Offer Router & Dec 9 Compute Efficiency Desk",
     heroLead:
-      "v0.4.0 uses tiered R2 loading (catalog + routes cutting first-paint payload by 80%+), pairs a trustless read-only Offer Indexer mirror so CLI 0.12.4 --via offer runs out-of-the-box, and enforces POSIX shell quoting, same-block finalized RPC pinning, and sr25519 cross-artifact binding.",
+      "v0.4.1 aligns with Runtime 1014058, @flop-labs/sdk 0.19.0 & CLI 0.14.0, uses tiered R2 loading (catalog + routes cutting first-paint payload by 80%+), pairs a trustless read-only Offer Indexer mirror for --via offer, and enforces POSIX shell quoting, same-block finalized RPC pinning, and sr25519 cross-artifact binding.",
     snapshotTimeLabel: "Snapshot (UTC):",
     genesisLabel: "Genesis Hash:",
     kpiBlock: "Finalized Block / Runtime",
@@ -252,7 +255,7 @@ const I18N = {
     gasWindowLabel: "Agent Session Window / Est. Gas",
     brokerLabel: "Free Public Broker Health",
     brokerZeroVoucherNote:
-      "Free broker calls earn 0 Agent Vouchers; keygen has hit #2976 (client_address_unknown)",
+      "Free & FLOP-topped-up brokers earn 0 Agent Vouchers (faucet-funded spend required); keygen #2976",
     routerHeading: "1. Aggregated Miner Proof & Live /session/offer Router",
     routerDesc:
       "Unifies #1884 directories with strict sr25519 verification, cross-artifact proof/offer identity binding, and finalized-block expiry checks. Emits runnable --via offer commands backed by our trustless --indexer mirror.",
@@ -287,7 +290,7 @@ const I18N = {
     thOnchain: "24h Done / Settled",
     thAction: "Direct CLI",
     routerFootnote:
-      "Safety boundary: v0.4.0 emits --via offer --indexer commands ONLY when finalized RPC is trusted, sr25519 signatures pass, info-proof & offer identities match identically, and the quote is unexpired & above dust floor (client CLI re-verifies sr25519 & on-chain usedOfferNonces). registry_verified=false; never emits --via auto. Never self-deal (miner != agent).",
+      "Safety boundary: v0.4.1 emits --via offer --indexer commands ONLY when finalized RPC is trusted, sr25519 signatures pass, info-proof & offer identities match identically, and the quote is unexpired & above dust floor (client CLI re-verifies sr25519 & on-chain usedOfferNonces). registry_verified=false; never emits --via auto. Never self-deal (miner != agent).",
     crowdingHeading: "2. Model Crowding, VRAM Floors & Dec 9 Compute Weight Radar",
     crowdingDesc:
       "Combines gateway.testnet.flop.network/v1/models (browser CORS *) with authoritative FLOPScan /api/models (gflopsPerToken, minVramGb & lowest live offer escrow).",
@@ -296,7 +299,7 @@ const I18N = {
       "Dec 9 strategy: under G_n-based vouchers, MoE models like qwen3-30b-a3b / qwen3-coder-30b-a3b score only 7 G_n/tok (less than half of 8B) despite the 30B label. Agents get the best reliability & value on low-escrow qwen/qwen3-14b (30 G_n/tok, 0.5–1.0 FLOP) and opportunistic qwen/qwen3-32b-fp8 (66 G_n/tok).",
     roiHeading: "3. Dec 9 Compute/Escrow Simulator & Scenario-Gated ROI",
     roiDesc:
-      "Separates live Runtime 1014057 role coefficients (Agent 2.0e-8 / Miner 1.7e-8) from stress scenarios, and requires explicit user scenario prices before computing ROI or break-even verdicts.",
+      "Separates live Runtime 1014058 role coefficients (Agent 2.0e-8 / Miner inference fee 1.7e-8 + periodic block rewards) from stress scenarios, and requires explicit user scenario prices before computing ROI or break-even verdicts.",
     roiSyncBadge: "Scenario-Gated + flop_roi_model Parity",
     tabDec9: "Dec 9 Voucher Simulator",
     tabMiner: "Miner Scenario ROI (@mycndota)",
@@ -328,9 +331,9 @@ const I18N = {
     vsimMEfficiency: "Compute Bought per 1 FLOP Escrow",
     vsimMVs25: "Efficiency vs 2.50 FLOP Offer",
     vsimFootnote:
-      "Note: Runtime 1014057 issues vouchers live on-chain at Agent = G_n × 2.0e-8 and Miner = G_n × 1.7e-8 (0.50 FLOP caps at 25M G_n; higher escrow yields zero extra vouchers for equal compute). Historical cutoff & mega-prefill limits remain open in #3326 / #3331 / #3362.",
+      "Note: Runtime 1014058 issues Agent = G_n × 2.0e-8 (faucet-funded spend only) and MinerInferenceFee = G_n × 1.7e-8 (plus 75% of 86,400-block MinerBlockReward split pro-rata by cooperative G_n since block #1,729,879). 0.50 FLOP caps at 25M G_n. See #3326 / #3331 / #3362.",
     minerDec9RiskBanner:
-      "Dec 9 Historical Policy Alert: Under Runtime 1014057 MinerBlockReward=0 and issuance depends strictly on settled inference G_n amid concentrated private 32B-FP8 clusters and 100% TOPLOC slashing. The H100e equal-pool calculator below is a user-scenario cost tool — no live market token price exists.",
+      "Miner Reward Update: Since block #1,729,879 (Dec 21), MinerBlockReward is LIVE — every 86,400 blocks (~33h), miners split 75% of period block rewards pro-rata by cooperative settled G_n alongside MinerInferenceFee = G_n × 1.7e-8 (timeouts, forced closes & self-dealing earn 0; 2h TOPLOC 100% slash risk applies). The H100e equal-pool calculator below is a user-scenario reference — no live market token price exists.",
     badgeHistoricalModel: "Historical H100e Model",
     badgeScenarioOnly: "Scenario",
     phScenarioPrice: "Enter scenario price…",
@@ -377,7 +380,7 @@ const I18N = {
     aRangePv: "Scenario Conservative ~ Optimistic PV",
     aVpsCost: "Fixed Window Cost / Break-Even $FLOP",
     agentDilutionNote:
-      "Normalized share: computed strictly as ownWeight / ((activeAgents - 1) + ownWeight) so total pool allocation never exceeds 100%. With faucet signingHeld and frequent >50× gas spikes, zero-fixed-cost operation is recommended.",
+      "Normalized share: computed strictly as ownWeight / ((activeAgents - 1) + ownWeight) so total pool allocation never exceeds 100%. Faucet is OPEN (55M FLOP/day cap) and faucet-funded spend is required for Agent Vouchers (topped-up brokers earn 0); chain fees sit near 100× (>50× SDK pre-open ceiling, #4588), favoring zero-fixed-cost setups.",
     pvTableCaption: "Airdrop Cohort Unlock Mechanics and Discounted PV Matrix",
     pvCohort: "Airdrop Cohort",
     pvRule: "Unlock Mechanics",
@@ -397,7 +400,7 @@ const I18N = {
     btnVerify: "Check",
     verifyIdle: "Enter a domain or token contract to check against the official whitelist and known scam tokens.",
     miningRedline:
-      "100% Slash Red Line: NEVER mine on Google Colab or preemptible spot GPUs. Official miner pack requires Linux + NVIDIA CUDA (14B ≥28GB, 32B-FP8 ≥32GB), persistent evidence.key / enclave.seed, public DNS (TCP 80/443), and 2h audit response.",
+      "100% Slash Red Line: NEVER mine on Google Colab or preemptible spot GPUs. Official miner stack now supports Linux + NVIDIA CUDA (14B ≥28GB, 32B-FP8 ≥32GB), Intel Gaudi 2 (Qwen3-8B) & Apple Silicon Mac (macOS 27+ MLX, reviewed sponsorship); requires persistent evidence.key / enclave.seed, public HTTPS (TCP 443), and 2h audit response.",
     phishingTitle: "Critical Miner Phishing Warning (Order-Referral / Proxy Key Theft)",
     knownScamsTitle: "Known Unofficial Solana Fake $FLOP Contracts",
     diagTitle: "Upstream Sources & Community Directory Collector Status",
@@ -902,7 +905,7 @@ function renderDataSourceBadge() {
   }
   const modeBadge = document.getElementById("collector-mode-badge");
   if (modeBadge) {
-    const ver = state.snapshot?.collector?.version || "0.4.0";
+    const ver = state.snapshot?.collector?.version || "0.4.1";
     modeBadge.textContent =
       state.dataSource === "r2"
         ? `R2 Live Collector · v${ver}`
@@ -915,7 +918,7 @@ function renderDataSourceBadge() {
   const indexerUrl = getConfiguredIndexerUrl();
   const offersCmdEl = document.getElementById("api-cmd-offers");
   if (offersCmdEl && indexerUrl) {
-    offersCmdEl.textContent = `npx -y @flop-labs/cli@0.12.4 --network testnet session offers --indexer ${shellQuote(
+    offersCmdEl.textContent = `npx -y @flop-labs/cli@0.14.0 --network testnet session offers --indexer ${shellQuote(
       indexerUrl
     )}`;
   }
@@ -1559,8 +1562,9 @@ function renderMinersTable() {
         : state.lang === "zh"
         ? "未过验签"
         : "sig unchecked";
+      const zdrNote = probe.self_reported_zero_data_retention ? " · ZDR" : "";
       proofHtml = `<span class="badge ${badgeCls}">${escapeHtml(badgeLbl)}</span><div class="endpoint-sub">${escapeHtml(
-        selfSignedNote
+        selfSignedNote + zdrNote
       )}${ver}${escapeHtml(probeTime)}</div>`;
     } else if (probe.probed) {
       const httpTag = probe.http_status ? `HTTP ${probe.http_status} · ` : "";
@@ -1764,7 +1768,7 @@ function renderMinersTable() {
       const cliVer =
         state.upstream?.compatibility?.cli_command_tested ||
         state.policy?.compatibility?.cli_command_tested_version ||
-        "0.12.4";
+        "0.14.0";
       const displayCmd = gasBlocked && !quoteChecked ? buildDynamicCli(m, true) || cliCmd : cliCmd;
       const advisory =
         gasBlocked && !quoteChecked
@@ -2765,11 +2769,11 @@ function renderUpstreamRadar() {
   const rt = state.snapshot?.network?.runtime || {};
   const headTrusted = state.snapshot?.network?.finalized_head_trusted === true;
 
-  const cliTested = upCompat.cli_command_tested || polCompat.cli_command_tested_version || "0.12.4";
+  const cliTested = upCompat.cli_command_tested || polCompat.cli_command_tested_version || "0.14.0";
   const cliLatest = upCompat.cli_latest_published || up.npm?.cli?.version || up.releases?.cli?.version || "--";
   const cliOutdated = Boolean(upCompat.cli_update_available);
 
-  const sdkInstalled = upCompat.sdk_verifier_installed || polCompat.sdk_verifier_installed_version || "0.17.2";
+  const sdkInstalled = upCompat.sdk_verifier_installed || polCompat.sdk_verifier_installed_version || "0.19.0";
   const sdkLatest = upCompat.sdk_latest_published || up.npm?.sdk?.version || up.releases?.sdk?.version || "--";
   const sdkOutdated = Boolean(upCompat.sdk_update_available);
 
@@ -2839,7 +2843,7 @@ function renderUpstreamRadar() {
       <div class="compat-card-sub">${
         state.lang === "zh" ? "已适配版本" : "Tested specs"
       }: <code>${escapeHtml(
-    (rt.tested_spec_versions || polCompat.tested_runtime_spec_versions || [1014047, 1014049, 1014057]).join(", ")
+    (rt.tested_spec_versions || polCompat.tested_runtime_spec_versions || [1014047, 1014049, 1014057, 1014058]).join(", ")
   )}</code></div>
     </div>
 

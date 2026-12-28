@@ -1,21 +1,21 @@
 {
   "schema_version": "1.0.0",
   "repo": "flop-labs/network",
-  "fetched_at_utc": "2026-12-20T04:00:28Z",
+  "fetched_at_utc": "2026-12-28T05:29:37Z",
   "degraded": false,
   "errors": [],
   "releases": {
-    "cli": {
-      "tag": "cli/v0.12.4",
-      "version": "0.12.4",
-      "published_at": "2026-12-19T17:26:06Z",
-      "html_url": "https://github.com/flop-labs/network/releases/tag/cli/v0.12.4"
-    },
     "sdk": {
-      "tag": "sdk/v0.17.2",
-      "version": "0.17.2",
-      "published_at": "2026-12-16T06:37:07Z",
-      "html_url": "https://github.com/flop-labs/network/releases/tag/sdk/v0.17.2"
+      "tag": "sdk/v0.19.0",
+      "version": "0.19.0",
+      "published_at": "2026-12-23T17:21:23Z",
+      "html_url": "https://github.com/flop-labs/network/releases/tag/sdk/v0.19.0"
+    },
+    "cli": {
+      "tag": "cli/v0.14.0",
+      "version": "0.14.0",
+      "published_at": "2026-12-25T06:49:39Z",
+      "html_url": "https://github.com/flop-labs/network/releases/tag/cli/v0.14.0"
     },
     "node": {
       "tag": "node/v0.3.0",
@@ -27,12 +27,12 @@
   "npm": {
     "cli": {
       "package": "@flop-labs/cli",
-      "version": "0.12.4",
+      "version": "0.14.0",
       "url": "https://www.npmjs.com/package/@flop-labs/cli"
     },
     "sdk": {
       "package": "@flop-labs/sdk",
-      "version": "0.17.2",
+      "version": "0.19.0",
       "url": "https://www.npmjs.com/package/@flop-labs/sdk"
     }
   },
@@ -42,56 +42,72 @@
       "category": "vouchers",
       "title_zh": "12/9 凭证重算讨论：未上架 32B-FP8 大 prefill 刷量对全网 G_n 占比影响",
       "title_en": "Dec 9 voucher recount: unlisted 32B-FP8 mega-prefill loops vs Gateway G_n share",
+      "url": "https://github.com/flop-labs/network/issues/3326",
       "state": "open",
-      "updated_at": "2026-12-17T21:30:52Z",
-      "comments": 30,
-      "html_url": "https://github.com/flop-labs/network/issues/3326"
+      "comments": 33,
+      "updated_at": "2026-12-26T06:20:27Z",
+      "error": null
     },
     {
       "number": 3331,
       "category": "policy",
       "title_zh": "12/9 凭证重算是否追溯历史或设立官方 cutoff 区块",
       "title_en": "Dec 9 voucher recount policy: retroactive vs announced cutoff block",
+      "url": "https://github.com/flop-labs/network/issues/3331",
       "state": "open",
-      "updated_at": "2026-12-16T18:28:59Z",
       "comments": 6,
-      "html_url": "https://github.com/flop-labs/network/issues/3331"
+      "updated_at": "2026-12-16T18:28:59Z",
+      "error": null
     },
     {
       "number": 3362,
       "category": "policy",
       "title_zh": "12/9 规则澄清请求：固定单价、cutoff 块、Agent 凭证是否同步重算",
       "title_en": "Dec 9 clarification: fixed price, cutoff block & Agent voucher treatment",
+      "url": "https://github.com/flop-labs/network/issues/3362",
       "state": "open",
-      "updated_at": "2026-12-18T09:40:15Z",
       "comments": 7,
-      "html_url": "https://github.com/flop-labs/network/issues/3362"
+      "updated_at": "2026-12-28T00:01:24Z",
+      "error": null
     },
     {
       "number": 3390,
       "category": "cli_safety",
       "title_zh": "CLI 端点预检（preflight）与 `flop channel timeout` 卡死通道回收提案",
       "title_en": "CLI pre-open reachability preflight & `flop channel timeout` recovery",
+      "url": "https://github.com/flop-labs/network/issues/3390",
       "state": "open",
-      "updated_at": "2026-12-14T05:25:08Z",
       "comments": 5,
-      "html_url": "https://github.com/flop-labs/network/issues/3390"
+      "updated_at": "2026-12-14T05:25:08Z",
+      "error": null
+    },
+    {
+      "number": 4588,
+      "category": "protocol",
+      "title_zh": "100× 费率下 computeChannel.finalize 权重 (7.42 FLOP) 与小费倒挂导致过期通道滞留",
+      "title_en": "computeChannel.finalize weight (7.42 FLOP at 100x) & priority-tip inversion strand expired Settling channels",
+      "url": "https://github.com/flop-labs/network/issues/4588",
+      "state": "open",
+      "comments": 0,
+      "updated_at": "2026-12-28T05:50:23Z",
+      "error": null
     }
   ],
-  "cache_hit": false,
-  "checked_at_utc": "2026-12-20T04:00:28Z",
-  "policy_version": "2026-12-20.1",
+  "cache_hit": true,
+  "checked_at_utc": "2026-12-28T05:50:23Z",
+  "policy_version": "2026-12-28.1",
   "compatibility": {
-    "cli_latest_published": "0.12.4",
-    "cli_command_tested": "0.12.4",
+    "cli_latest_published": "0.14.0",
+    "cli_command_tested": "0.14.0",
     "cli_update_available": false,
-    "sdk_latest_published": "0.17.2",
-    "sdk_verifier_installed": "0.17.2",
+    "sdk_latest_published": "0.19.0",
+    "sdk_verifier_installed": "0.19.0",
     "sdk_update_available": false,
     "tested_runtime_spec_versions": [
       1014047,
       1014049,
-      1014057
+      1014057,
+      1014058
     ]
   }
 }

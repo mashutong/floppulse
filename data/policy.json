@@ -1,14 +1,15 @@
 {
   "schema_version": "1.1.0",
-  "policy_version": "2026-12-20.2",
+  "policy_version": "2026-12-28.1",
   "notes": "Human-reviewed compatibility, routing safety, port exceptions, and whitelisted upstream trackers. External feeds MUST NEVER overwrite this file.",
   "compatibility": {
-    "cli_command_tested_version": "0.12.4",
-    "sdk_verifier_installed_version": "0.17.2",
+    "cli_command_tested_version": "0.14.0",
+    "sdk_verifier_installed_version": "0.19.0",
     "tested_runtime_spec_versions": [
       1014047,
       1014049,
-      1014057
+      1014057,
+      1014058
     ],
     "sdk_preopen_fee_ceiling": 50.0,
     "runtime_fee_multiplier_cap": 100.0,
@@ -86,6 +87,12 @@
         "category": "cli_safety",
         "title_zh": "CLI 端点预检（preflight）与 `flop channel timeout` 卡死通道回收提案",
         "title_en": "CLI pre-open reachability preflight & `flop channel timeout` recovery"
+      },
+      {
+        "number": 4588,
+        "category": "protocol",
+        "title_zh": "100× 费率下 computeChannel.finalize 权重 (7.42 FLOP) 与小费倒挂导致过期通道滞留",
+        "title_en": "computeChannel.finalize weight (7.42 FLOP at 100x) & priority-tip inversion strand expired Settling channels"
       }
     ]
   }

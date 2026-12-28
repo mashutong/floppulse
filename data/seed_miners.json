@@ -4,11 +4,11 @@
   "directories": [
     {
       "id": "tensormesh",
-      "name": "TensorMesh (#1884)",
+      "name": "TensorNet / TensorMesh (#1884)",
       "operator": "frederik-maker",
-      "url": "https://flop.tensormesh.app/api/miners",
+      "url": "https://flop.tensornet.app/api/miners",
       "kind": "miners_api",
-      "homepage": "https://flop.tensormesh.app"
+      "homepage": "https://flop.tensornet.app"
     },
     {
       "id": "flopmesh",
@@ -48,7 +48,8 @@
       "operator": "AMCONSEIL",
       "url": "https://collectif-flop.collectif-flop.workers.dev/api/miners",
       "kind": "miners_api",
-      "homepage": "https://collectif-flop.collectif-flop.workers.dev/api/miners"
+      "homepage": "https://collectif-flop.collectif-flop.workers.dev/api/miners",
+      "timeout_seconds": 4.5
     },
     {
       "id": "euinfer",
@@ -72,7 +73,7 @@
       "operator": "outcrop.vc",
       "url": "https://flop.outcrop.vc/api/miners",
       "kind": "miners_api",
-      "homepage": "https://flop.outcrop.vc/api/miners"
+      "homepage": "https://flop.outcrop.vc"
     }
   ],
   "seed_endpoints": [
@@ -208,6 +209,13 @@
       "model": "qwen/qwen3-4b",
       "source": "operator-pr",
       "operator": "Degenerd19"
+    },
+    {
+      "endpoint": "https://5000-1.geekciti.org",
+      "miner": "5CFaqKwQKo7DTMtcsREXfy9xcFiZAR5YQGLbmHWVhzD8Kt2w",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-issue",
+      "operator": "Mhale8081"
     }
   ],
   "anti_scam": {

@@ -34,7 +34,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-COLLECTOR_VERSION = "0.4.0"
+COLLECTOR_VERSION = "0.4.1"
 USER_AGENT = f"FlopPulse-Collector/{COLLECTOR_VERSION} (+https://github.com/mashutong/floppulse)"
 VERIFY_CRYPTO_SCRIPT = Path(__file__).resolve().parent / "verify_crypto.mjs"
 DEFAULT_POLICY_PATH = Path(__file__).resolve().parent.parent / "data" / "policy.json"
@@ -101,7 +101,10 @@ MODEL_GN_PER_TOKEN: dict[str, int] = {
     "qwen/qwen3-8b": 17,
     "qwen/qwen2.5-7b-instruct": 16,
     "qwen/qwen2.5-coder-7b-instruct": 16,
+    "thinkingmachines/inkling-2-mini": 10,
     "qwen/qwen3-4b": 9,
+    "dealignai/qwen4-35b-a3b-uncensored-nvfp4": 7,
+    "qwen/qwen4-35b-a3b-fp8": 7,
     "qwen/qwen3-30b-a3b-fp8": 7,
     "qwen/qwen3-30b-a3b-instruct-2507-fp8": 7,
     "qwen/qwen3-coder-30b-a3b-instruct-fp8": 7,
@@ -119,7 +122,10 @@ MODEL_MIN_VRAM_GB: dict[str, int] = {
     "qwen/qwen3-8b": 16,
     "qwen/qwen2.5-7b-instruct": 15,
     "qwen/qwen2.5-coder-7b-instruct": 15,
+    "thinkingmachines/inkling-2-mini": 19,
     "qwen/qwen3-4b": 8,
+    "dealignai/qwen4-35b-a3b-uncensored-nvfp4": 45,
+    "qwen/qwen4-35b-a3b-fp8": 57,
     "qwen/qwen3-30b-a3b-fp8": 31,
     "qwen/qwen3-30b-a3b-instruct-2507-fp8": 30,
     "qwen/qwen3-coder-30b-a3b-instruct-fp8": 30,
@@ -132,6 +138,8 @@ PRECISION_LABELS: dict[int, str] = {
     2: "BF16",
     3: "FP8",
     4: "INT8",
+    5: "INT4",
+    6: "MIXED",
 }
 
 HEX_RE = re.compile(r"^(?:0x)?[0-9a-fA-F]{64,}$")
@@ -196,7 +204,7 @@ def is_moe_low_gn_model(
     if not model_slug or gn_per_token is None or gn_per_token > 10:
         return False
     slug = model_slug.lower()
-    if "-a3b" in slug or "moe" in slug:
+    if "-a3b" in slug or "moe" in slug or "inkling-2-mini" in slug:
         return True
     return params_billion is not None and params_billion >= 20
 
@@ -264,9 +272,9 @@ def load_policy(policy_path: Path | None = None) -> dict[str, Any]:
         "schema_version": "1.0.0",
         "policy_version": "fallback",
         "compatibility": {
-            "cli_command_tested_version": "0.12.4",
-            "sdk_verifier_installed_version": "0.17.2",
-            "tested_runtime_spec_versions": [1014047, 1014049, 1014057],
+            "cli_command_tested_version": "0.14.0",
+            "sdk_verifier_installed_version": "0.19.0",
+            "tested_runtime_spec_versions": [1014047, 1014049, 1014057, 1014058],
             "sdk_preopen_fee_ceiling": SDK_PREOPEN_FEE_CEILING,
             "runtime_fee_multiplier_cap": RUNTIME_FEE_MULTIPLIER_CAP,
             "gas_low_threshold": GAS_LOW_THRESHOLD,
@@ -896,7 +904,7 @@ def build_gas_radar(
             "tier": "unknown",
             "agent_window": "unknown",
             "estimate_basis": (
-                "Runtime 1014057 / 1014049 (100x chain cap; @flop-labs/sdk 50x pre-open refusal ceiling). "
+                "Runtime 1014058 / 1014049 (100x chain cap; @flop-labs/sdk 50x pre-open refusal ceiling). "
                 "Empirical fee coefficients: miner_min_float=1.3058*mult, "
                 "openChannel≈0.01107*mult, settle≈0.0103*mult, timeout≈0.015*mult."
             ),
@@ -921,7 +929,7 @@ def build_gas_radar(
         "tier": tier,
         "agent_window": agent_window,
         "estimate_basis": (
-            "Runtime 1014049 (100x chain cap; @flop-labs/sdk 50x pre-open refusal ceiling). "
+            "Runtime 1014058 / 1014049 (100x chain cap; @flop-labs/sdk 50x pre-open refusal ceiling). "
             "Empirical fee coefficients: miner_min_float=1.3058*mult, "
             "openChannel≈0.01107*mult, settle≈0.0103*mult, timeout≈0.015*mult."
         ),
@@ -1158,8 +1166,8 @@ def collect_upstream_radar(
         sdk_npm = ((payload.get("npm") or {}).get("sdk") or {}).get("version")
         cli_latest = _max_semver(cli_gh, cli_npm)
         sdk_latest = _max_semver(sdk_gh, sdk_npm)
-        cli_tested = str(compat.get("cli_command_tested_version") or "0.12.0")
-        sdk_installed = str(compat.get("sdk_verifier_installed_version") or "0.17.1")
+        cli_tested = str(compat.get("cli_command_tested_version") or "0.14.0")
+        sdk_installed = str(compat.get("sdk_verifier_installed_version") or "0.19.0")
         p_cli_lat, p_cli_tst = _parse_semver(cli_latest), _parse_semver(cli_tested)
         p_sdk_lat, p_sdk_ins = _parse_semver(sdk_latest), _parse_semver(sdk_installed)
         out = dict(payload)
@@ -1554,11 +1562,11 @@ def run_batch_crypto_verify(
     verifier_script: Path = VERIFY_CRYPTO_SCRIPT,
     timeout: float = 30.0,
 ) -> dict[str, Any]:
-    """Run batch sr25519 verification via official @flop-labs/sdk@0.17.1 Node helper."""
+    """Run batch sr25519 verification via official @flop-labs/sdk@0.19.0 Node helper."""
     if not verifier_script.exists():
         return {"ok": False, "error": "verifier_script_missing", "info_proofs": {}, "offers": {}}
     if not info_jobs and not offer_jobs:
-        return {"ok": True, "sdk_version": "0.17.1", "info_proofs": {}, "offers": {}}
+        return {"ok": True, "sdk_version": "0.19.0", "info_proofs": {}, "offers": {}}
 
     payload = {
         "genesis_hash": _clean_hex(genesis_hash),
@@ -2163,8 +2171,8 @@ def build_roi_model_constants() -> dict[str, Any]:
                 "gpu_count": 1,
                 "h100e_weight": 0.35,
                 "testnet_supported": True,
-                "note_zh": "350W @ $0.12/kWh = $1.008/天；12/9 新规下 14B 需 >=28GB VRAM（32B-FP8 需 >=32GB），需综合评估 2h 审计罚没风险",
-                "note_en": "350W @ $0.12/kWh = $1.008/day; under Dec 9 rules 14B requires >=28GB VRAM (32B-FP8 >=32GB); weigh 2h audit slashing risk",
+                "note_zh": "350W @ $0.12/kWh = $1.008/天；14B 需 >=28GB VRAM（32B-FP8 需 >=32GB），官方现亦支持 Intel Gaudi 2 (Qwen3-8B) 与 Apple Silicon Mac (macOS 27+ MLX 人工审核赞助)",
+                "note_en": "350W @ $0.12/kWh = $1.008/day; 14B needs >=28GB VRAM (32B-FP8 >=32GB); official stack now also supports Intel Gaudi 2 (Qwen3-8B) & Apple Silicon Mac (macOS 27+ MLX, reviewed sponsorship)",
             },
             {
                 "id": "spheron_a6000_live_gn",
@@ -2216,15 +2224,15 @@ def build_roi_model_constants() -> dict[str, Any]:
             },
             {
                 "id": "cloud_mi300x_blocked",
-                "label_zh": "AMD MI300X (cli 0.12.3 支持 declare-gpu 声明；标准矿工镜像仍限 CUDA)",
-                "label_en": "AMD MI300X (cli 0.12.3 declare-gpu supported; standard worker still CUDA)",
+                "label_zh": "AMD MI300X (仅支持 declare-gpu 声明；标准矿工镜像仍不支持 ROCm)",
+                "label_en": "AMD MI300X (declare-gpu only; standard worker still lacks ROCm)",
                 "gpu_hourly_usd": 1.9903,
                 "watchdog_hourly_usd": 0.0,
                 "gpu_count": 1,
                 "h100e_weight": 1.32,
                 "testnet_supported": False,
-                "note_zh": "cli 0.12.3 已新增 MI300X–MI355X / Gaudi 2-3 / Apple Silicon 的 declare-gpu 硬件声明，但标准 TOPLOC 矿工容器仍依赖 NVIDIA CUDA (#296)",
-                "note_en": "cli 0.12.3 added MI300X–MI355X / Gaudi / Apple Silicon declare-gpu hardware declaration, while the standard TOPLOC miner container remains NVIDIA CUDA-only (#296)",
+                "note_zh": "官方矿工栈已支持 NVIDIA CUDA、Intel Gaudi 2 (Qwen3-8B) 与 Apple Silicon Mac (macOS 27+ MLX)，但 AMD MI300X ROCm 标准 TOPLOC 容器仍未开放 (#296)",
+                "note_en": "Official miner stack now supports NVIDIA CUDA, Intel Gaudi 2 (Qwen3-8B) & Apple Silicon Mac (macOS 27+ MLX), while AMD MI300X ROCm TOPLOC containers remain unsupported (#296)",
             },
         ],
     }
@@ -2378,6 +2386,9 @@ def build_routes_feed(snapshot: dict[str, Any]) -> dict[str, Any]:
                 "http_status": probe.get("http_status"),
                 "latency_ms": probe.get("latency_ms"),
                 "image_version": probe.get("image_version"),
+                "self_reported_zero_data_retention": bool(
+                    probe.get("self_reported_zero_data_retention", False)
+                ),
                 "identity_mismatch": bool(probe.get("identity_mismatch", False)),
                 "miner_matches_expected": probe.get("miner_matches_expected"),
                 "error": probe.get("error"),
@@ -2557,8 +2568,8 @@ def collect_snapshot(
     *,
     policy_path: Path | None = None,
     state: dict[str, Any] | None = None,
-    max_probes: int = 320,
-    probe_workers: int = 28,
+    max_probes: int = 480,
+    probe_workers: int = 36,
     probe_timeout: float = 5.0,
     offer_timeout: float = 4.5,
     skip_probes: bool = False,
@@ -2705,7 +2716,11 @@ def collect_snapshot(
             MODEL_GN_PER_TOKEN.items(),
             key=lambda kv: (-kv[1], kv[0]),
         ):
-            prec = "FP8" if slug_key.endswith("-fp8") else "BF16"
+            prec = (
+                "FP8"
+                if slug_key.endswith("-fp8")
+                else ("FP4" if slug_key.endswith("-nvfp4") else "BF16")
+            )
             models.append(
                 {
                     "id": slug_key,
@@ -2983,7 +2998,7 @@ def collect_snapshot(
             if info_jobs:
                 v_res = run_batch_crypto_verify(genesis_hash, trusted_fin_for_verifier, info_jobs, [])
                 if v_res.get("ok"):
-                    crypto_mode = f"sdk-{v_res.get('sdk_version', '0.17.1')}-sr25519"
+                    crypto_mode = f"sdk-{v_res.get('sdk_version', '0.19.0')}-sr25519"
                     info_map = v_res.get("info_proofs") or {}
                     for m in merged_miners:
                         ep = m["endpoint"]
@@ -3002,6 +3017,9 @@ def collect_snapshot(
                         pr["precision_code"] = vr.get("precision_code")
                         pr["miner_matches_expected"] = matches_expected
                         pr["identity_mismatch"] = identity_mismatch
+                        pr["self_reported_zero_data_retention"] = bool(
+                            vr.get("self_reported_zero_data_retention") is True
+                        )
                         pr["verified"] = bool(
                             pr.get("ready")
                             and pr.get("genesis_match")
@@ -3072,7 +3090,7 @@ def collect_snapshot(
                 ov_res = run_batch_crypto_verify(genesis_hash, trusted_fin_for_verifier, [], offer_jobs)
                 if ov_res.get("ok"):
                     if crypto_mode == "unavailable_format_only":
-                        crypto_mode = f"sdk-{ov_res.get('sdk_version', '0.17.1')}-sr25519"
+                        crypto_mode = f"sdk-{ov_res.get('sdk_version', '0.19.0')}-sr25519"
                     offer_map = ov_res.get("offers") or {}
                     for ep, vr in offer_map.items():
                         op = offer_results.get(ep)
@@ -3438,9 +3456,13 @@ def collect_snapshot(
         },
         "protocol_economics": {
             "voucher_rule_date": "2026-12-09",
-            "onchain_voucher_runtime": 1014057,
+            "onchain_voucher_runtime": 1014058,
             "onchain_agent_voucher_per_gn": 2e-8,
             "onchain_miner_voucher_per_gn": 1.7e-8,
+            "miner_block_reward_live": True,
+            "miner_block_reward_live_since_block": 1729879,
+            "miner_block_reward_period_blocks": 86400,
+            "miner_block_reward_share": 0.75,
             "voucher_formula": "min(escrow_flop, G_n_processed * fixed_price_per_gn)",
             "epoch_price_per_gflop_flop": ref_price_per_gn,
             "dust_escrow_floor_flop": dust_floor,
@@ -3543,13 +3565,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--max-probes",
         type=int,
-        default=320,
+        default=480,
         help="Maximum number of miner endpoints to actively probe via POST /session/info-proof",
     )
     parser.add_argument(
         "--probe-workers",
         type=int,
-        default=28,
+        default=36,
         help="Concurrent worker threads for probing miners",
     )
     parser.add_argument(

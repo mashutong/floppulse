@@ -534,13 +534,13 @@ class TestGasRadarAndCliUpgrade(unittest.TestCase):
                     "data": [
                         {"tag_name": "cli/v0.99.0-beta.1", "prerelease": True, "draft": False, "html_url": "https://github.com/flop-labs/network/releases/tag/cli/v0.99.0-beta.1"},
                         {"tag_name": "cli/v0.12.0", "prerelease": False, "draft": False, "published_at": "2026-12-06T00:00:00Z", "html_url": "https://github.com/flop-labs/network/releases/tag/cli/v0.12.0"},
-                        {"tag_name": "cli/v0.12.5", "prerelease": False, "draft": False, "published_at": "2026-12-20T00:00:00Z", "html_url": "https://github.com/flop-labs/network/releases/tag/cli/v0.12.5"},
-                        {"tag_name": "sdk/v0.17.2", "prerelease": False, "draft": False, "published_at": "2026-12-16T00:00:00Z", "html_url": "https://github.com/flop-labs/network/releases/tag/sdk/v0.17.2"},
+                        {"tag_name": "cli/v0.14.1", "prerelease": False, "draft": False, "published_at": "2026-12-28T00:00:00Z", "html_url": "https://github.com/flop-labs/network/releases/tag/cli/v0.14.1"},
+                        {"tag_name": "sdk/v0.19.0", "prerelease": False, "draft": False, "published_at": "2026-12-27T00:00:00Z", "html_url": "https://github.com/flop-labs/network/releases/tag/sdk/v0.19.0"},
                     ],
                     "error": None,
                 }
             if "registry.npmjs.org" in url:
-                ver = "0.12.5" if "cli" in url else "0.17.2"
+                ver = "0.14.1" if "cli" in url else "0.19.0"
                 return {"ok": True, "http_status": 200, "etag": None, "not_modified": False, "data": {"version": ver}, "error": None}
             if "/issues/" in url:
                 return {
@@ -561,11 +561,11 @@ class TestGasRadarAndCliUpgrade(unittest.TestCase):
         with mock.patch.object(collect, "http_json_request", side_effect=fake_http):
             up = collect.collect_upstream_radar(policy, state=state, force_refresh=True)
             self.assertFalse(up["cache_hit"])
-            self.assertEqual(up["releases"]["cli"]["version"], "0.12.5")  # ignored prerelease 0.99.0-beta.1!
-            self.assertEqual(up["compatibility"]["cli_latest_published"], "0.12.5")
-            self.assertEqual(up["compatibility"]["cli_command_tested"], "0.12.4")
+            self.assertEqual(up["releases"]["cli"]["version"], "0.14.1")  # ignored prerelease 0.99.0-beta.1!
+            self.assertEqual(up["compatibility"]["cli_latest_published"], "0.14.1")
+            self.assertEqual(up["compatibility"]["cli_command_tested"], "0.14.0")
             self.assertTrue(up["compatibility"]["cli_update_available"])
-            self.assertEqual(len(up["issues"]), 4)
+            self.assertEqual(len(up["issues"]), 5)
             # Ensure external malicious body is NEVER stored anywhere in upstream.json
             serialized = json.dumps(up)
             self.assertNotIn("<script>", serialized)
@@ -888,12 +888,14 @@ class TestRoiParityAndDeliverables(unittest.TestCase):
         ):
             self.assertIn(key, snap)
         self.assertEqual(snap["schema_version"], "1.1.0")
-        self.assertEqual(snap["collector"]["version"], "0.4.0")
+        self.assertEqual(snap["collector"]["version"], "0.4.1")
         self.assertIsNotNone(snap.get("snapshot_id"))
         self.assertIn("sr25519", str(snap["collector"].get("crypto_verification") or ""))
         self.assertFalse(snap["collector"].get("registry_verified"))
         self.assertIn("protocol_economics", snap)
-        self.assertEqual(snap["protocol_economics"].get("onchain_voucher_runtime"), 1014057)
+        self.assertEqual(snap["protocol_economics"].get("onchain_voucher_runtime"), 1014058)
+        self.assertTrue(snap["protocol_economics"].get("miner_block_reward_live"))
+        self.assertEqual(snap["protocol_economics"].get("miner_block_reward_live_since_block"), 1729879)
         self.assertIn("policy_meta", snap)
         self.assertIn("flopscan_models", snap["source_health"])
         self.assertIn("public_broker", snap["source_health"])
@@ -1046,11 +1048,11 @@ class TestRoiParityAndDeliverables(unittest.TestCase):
             self.assertNotIn("ghp_", content)
             self.assertNotIn("sk-live-", content)
 
-    def test_dual_outage_third_tier_static_model_fallback_and_runtime_1014057(self) -> None:
+    def test_dual_outage_third_tier_static_model_fallback_and_runtime_1014058(self) -> None:
         policy = collect.load_policy(FLOPPULSE_ROOT / "data" / "policy.json")
-        self.assertIn(1014057, policy["compatibility"]["tested_runtime_spec_versions"])
-        self.assertEqual(policy["compatibility"]["cli_command_tested_version"], "0.12.4")
-        self.assertEqual(policy["compatibility"]["sdk_verifier_installed_version"], "0.17.2")
+        self.assertIn(1014058, policy["compatibility"]["tested_runtime_spec_versions"])
+        self.assertEqual(policy["compatibility"]["cli_command_tested_version"], "0.14.0")
+        self.assertEqual(policy["compatibility"]["sdk_verifier_installed_version"], "0.19.0")
 
         # Simulate BOTH gateway_models and flopscan_models returning 503 simultaneously
         err_503 = {
@@ -1065,9 +1067,9 @@ class TestRoiParityAndDeliverables(unittest.TestCase):
         }
         fake_chain = {
             "ok": True,
-            "finalized_block": 1674000,
+            "finalized_block": 2094007,
             "finalized_hash": "0x" + "ab" * 32,
-            "spec_version": 1014057,
+            "spec_version": 1014058,
             "spec_name": "flop-testnet",
             "impl_version": 1,
             "transaction_version": 2,
@@ -1096,12 +1098,97 @@ class TestRoiParityAndDeliverables(unittest.TestCase):
                 policy_path=FLOPPULSE_ROOT / "data" / "policy.json",
                 skip_probes=True,
             )
-        self.assertGreaterEqual(len(snap["models"]), 10)
+        self.assertEqual(len(snap["models"]), 17)
+        by_id = {m["id"]: m for m in snap["models"]}
+        for new_slug, exp_gn, exp_vram in (
+            ("thinkingmachines/inkling-2-mini", 10, 19),
+            ("dealignai/qwen4-35b-a3b-uncensored-nvfp4", 7, 45),
+            ("qwen/qwen4-35b-a3b-fp8", 7, 57),
+        ):
+            self.assertIn(new_slug, by_id)
+            self.assertEqual(by_id[new_slug]["gn_per_token"], exp_gn)
+            self.assertEqual(by_id[new_slug]["min_vram_gb"], exp_vram)
+            self.assertTrue(by_id[new_slug]["is_moe_low_gn"])
         self.assertEqual(snap["models"][0]["source"], "static_registry_fallback")
         self.assertEqual(snap["source_health"]["gateway_models"]["status"], "degraded")
         self.assertEqual(snap["source_health"]["flopscan_models"]["status"], "degraded")
-        self.assertEqual(snap["network"]["runtime"]["spec_version"], 1014057)
+        self.assertEqual(snap["network"]["runtime"]["spec_version"], 1014058)
         self.assertEqual(snap["network"]["runtime"]["compatibility"], "compatible")
+
+    def test_sdk_0190_self_reported_zero_data_retention_signature(self) -> None:
+        if not (FLOPPULSE_ROOT / "scripts" / "node_modules" / "@flop-labs" / "sdk").exists():
+            self.skipTest("@flop-labs/sdk not installed in scripts/node_modules")
+        gen_node = r"""
+import { Keyring } from "@polkadot/keyring";
+import { ready } from "@flop-labs/sdk/compute-channel/offer-crypto";
+import { signSessionInfo } from "./node_modules/@flop-labs/sdk/dist/miner-admission.js";
+import { hexToU8a } from "@polkadot/util";
+
+await ready();
+const kr = new Keyring({ type: "sr25519" });
+const enclave = kr.addFromUri("//FlopPulseZdrTestEnclave");
+const account = kr.addFromUri("//FlopPulseZdrTestMiner");
+const genesisHash = hexToU8a("0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800");
+const challenge = hexToU8a("0x" + "42".repeat(32));
+const modelIdentity = {
+  requestedSlug: "qwen/qwen3-14b",
+  registryModel: "Qwen/Qwen3-14B",
+  registryVersion: "1",
+  modelHash: hexToU8a("0x" + "aa".repeat(32)),
+  precision: 2,
+  decodePolicyHash: hexToU8a("0x" + "bb".repeat(32)),
+  measuredRoot: hexToU8a("0x" + "cc".repeat(32)),
+  backendModelName: "Qwen/Qwen3-14B",
+};
+const validZdr = signSessionInfo(enclave, challenge, {
+  genesisHash,
+  account: account.publicKey,
+  modelIdentity,
+  ready: true,
+  image: { version: "0.1.600", revision: "cafebabe" },
+  backend: { version: "0.8.0", revision: "1234", chat_profile: "qwen3" },
+  selfReportedZeroDataRetention: true,
+});
+const tamperedZdr = structuredClone(validZdr);
+tamperedZdr.self_reported.signature = "ff".repeat(64);
+process.stdout.write(JSON.stringify({ challenge: "42".repeat(32), validZdr, tamperedZdr }));
+"""
+        proc = subprocess.run(
+            ["node", "--input-type=module", "-e", gen_node],
+            cwd=str(FLOPPULSE_ROOT / "scripts"),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        vecs = json.loads(proc.stdout)
+        res = collect.run_batch_crypto_verify(
+            collect.TESTNET_GENESIS_HASH,
+            2094007,
+            [
+                {
+                    "endpoint": "https://zdr-ok.example.org",
+                    "challenge": vecs["challenge"],
+                    "proof": vecs["validZdr"],
+                },
+                {
+                    "endpoint": "https://zdr-tampered.example.org",
+                    "challenge": vecs["challenge"],
+                    "proof": vecs["tamperedZdr"],
+                },
+            ],
+            [],
+        )
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["sdk_version"], "0.19.0")
+        ok_item = res["info_proofs"]["https://zdr-ok.example.org"]
+        self.assertTrue(ok_item["crypto_verified"])
+        self.assertEqual(ok_item["proof_version"], 2)
+        self.assertTrue(ok_item["self_reported_zero_data_retention"])
+
+        # Tampered ZDR claim MUST be ignored (false) without taking a valid ready miner offline!
+        tampered_item = res["info_proofs"]["https://zdr-tampered.example.org"]
+        self.assertTrue(tampered_item["crypto_verified"])
+        self.assertFalse(tampered_item["self_reported_zero_data_retention"])
 
     def test_v040_catalog_offers_feeds_and_r2_blackout_guard(self) -> None:
         import publish_r2
