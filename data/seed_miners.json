@@ -211,6 +211,34 @@
       "operator": "Degenerd19"
     },
     {
+      "endpoint": "https://flop.cantsleep.trade",
+      "miner": "5EjhUoVYgipzNDZiN7ESFWFqxCYqQuzPCKyNUKtV2gCYqFFe",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "cantsleep18"
+    },
+    {
+      "endpoint": "https://flop2.cantsleep.trade",
+      "miner": "5H6ttcyRCbFapJkWjZAt7ACGtRWYSEpcSdqK74eKDTiQKq9s",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "cantsleep18"
+    },
+    {
+      "endpoint": "https://flop3.cantsleep.trade",
+      "miner": "5CFdz4qELou37mKNRZ74D3vqAzSfkfLwPeErYdiU4z5H7LXx",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "cantsleep18"
+    },
+    {
+      "endpoint": "https://flop4.cantsleep.trade",
+      "miner": "5EvpFnVZDkcEfw6UqFMUUGYqkPnLDsHitGeWUhP6mKuqbQYL",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "cantsleep18"
+    },
+    {
       "endpoint": "https://5000-1.geekciti.org",
       "miner": "5CFaqKwQKo7DTMtcsREXfy9xcFiZAR5YQGLbmHWVhzD8Kt2w",
       "model": "qwen/qwen3-14b",
