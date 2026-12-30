@@ -216,6 +216,167 @@
       "model": "qwen/qwen3-14b",
       "source": "operator-issue",
       "operator": "Mhale8081"
+    },
+    {
+      "endpoint": "https://m01-flop.quantnode.xyz",
+      "miner": "5Eeo7nKcUPoZ8nEmTUL7uGbDijPud6M8zmJDp9YY8WQnZoq5",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m02-flop.quantnode.xyz",
+      "miner": "5Ge5TsqbkQKP6mULcSmpbgBykjggyJYsX2WgTtjmu4wUHbJK",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m03-flop.quantnode.xyz",
+      "miner": "5FgWgg1joYdPqYuK8CsetwkQ9ymVyYuQ7A4nsbYiXS3Sqrqa",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m04-flop.quantnode.xyz",
+      "miner": "5GFDCKnc8hsPiy99pvwK9okvGTUHTXypprY5TPZfhpS7VPX1",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m05-flop.quantnode.xyz",
+      "miner": "5GE9fHKNLPHMDWGtdVwyNNkLNBpgJh7FbvXodL9Qk3DLdma9",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m06-flop.quantnode.xyz",
+      "miner": "5HNNYYvYufD2TXh4EuDSMRBdXRGMB8rWuRmsN2SMNkxiBFCh",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m07-flop.quantnode.xyz",
+      "miner": "5GWQdnoLnxpDBiCebQQ7EU5sJSmXCKhY4mGiU6Gx3FwQJcRw",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m08-flop.quantnode.xyz",
+      "miner": "5Hh4nv6ZdkNcUaeZ1yfHJY1UM1cw7cgK4YYW8pxctGid9shr",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m09-flop.quantnode.xyz",
+      "miner": "5CXjCC5SgQKaTgiaEA7SD7jwDwnu2n8XJQMWzRazzngFYVdd",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m10-flop.quantnode.xyz",
+      "miner": "5EoCfs2LQRFXuK8PgkGTdtmDYCHiSC6fzjJQRbqGY94pw3yE",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m11-flop.quantnode.xyz",
+      "miner": "5EFe29q9Gy58K3jD8W7fauuCkXtZnFuNc3Vo616qMAk1cuUX",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m13-flop.quantnode.xyz",
+      "miner": "5GbkPQotGtDBWQH9pNwz2ozixtBT2nQ6StVTo98KwHRBqEzk",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m14-flop.quantnode.xyz",
+      "miner": "5CX9KkqMZT9YDr8Rx8d5PjeA142LdTNg81DtqgW1MXJffYge",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m15-flop.quantnode.xyz",
+      "miner": "5F24TNYLPmgSh8XKmzZd3wQgruJsubqgK5wAwNgWUMVa1QMT",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m16-flop.quantnode.xyz",
+      "miner": "5GU7vrHvyGFiUicvww8S3gvkEvo7aTP71W5ZPy3V9XcRLqM4",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m17-flop.quantnode.xyz",
+      "miner": "5EU4xPSHZA8JZ3bFucsUXdcW9APE7gimDBQJFNqW1RTM8uxo",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m18-flop.quantnode.xyz",
+      "miner": "5H97hyvKzVi6s7e3GTfCB2E8aWgSPVgQ8sB8PUPUYueJcNLR",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m19-flop.quantnode.xyz",
+      "miner": "5Ea7s8L6GMQyKgVuTn22LFiizRYrxy2kn9fKnYgsZkjqsVhS",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m20-flop.quantnode.xyz",
+      "miner": "5Fus2QxF337FZT6UCR4BAfHQqFi674fw7DrsqVFxuAKSZTV9",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m21-flop.quantnode.xyz",
+      "miner": "5ENXCm3NjtvR1QCRRL7nVVWCzmFaV9y2JnjJG4saPrmwyhHA",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m22-flop.quantnode.xyz",
+      "miner": "5CoVVQbuBdhEQ2xLEwR2Sc6q32wGMyGrmfVZRBAj8b7MGDKY",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m23-flop.quantnode.xyz",
+      "miner": "5GbeBtDHd9dt85DHGuefGoEefwJKRPPMoMXvk4YUEesyZ1mv",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://m24-flop.quantnode.xyz",
+      "miner": "5HTzUJ3r47sSByF7UttQaiRDJn36P1rY3T1B99BjkwuSvNcN",
+      "model": "qwen/qwen3-14b",
+      "source": "operator-pr",
+      "operator": "Bitscale.vc"
     }
   ],
   "anti_scam": {
