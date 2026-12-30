@@ -2568,8 +2568,8 @@ def collect_snapshot(
     *,
     policy_path: Path | None = None,
     state: dict[str, Any] | None = None,
-    max_probes: int = 480,
-    probe_workers: int = 36,
+    max_probes: int = 560,
+    probe_workers: int = 40,
     probe_timeout: float = 5.0,
     offer_timeout: float = 4.5,
     skip_probes: bool = False,
@@ -3565,13 +3565,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--max-probes",
         type=int,
-        default=480,
+        default=560,
         help="Maximum number of miner endpoints to actively probe via POST /session/info-proof",
     )
     parser.add_argument(
         "--probe-workers",
         type=int,
-        default=36,
+        default=40,
         help="Concurrent worker threads for probing miners",
     )
     parser.add_argument(

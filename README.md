@@ -88,7 +88,7 @@ Filter views sync automatically to URL query parameters (`q`, `model`, `source`,
 
 ## Add Your Miner Fleet or Directory (PR Welcome)
 
-Operators already integrated include **Brilliant Nodes** (H100 SXM fleet), **TensorNet / TensorMesh**, **outcrop.vc**, **FlopMesh**, **TrackingPort**, **euinfer** (EU BF16 fleet), **Tayadesu**, **jiweiqi168**, **Collectif FLOP**, **Silk Nodes**, **keelrack**, **Degenerd19**, and **geekciti**.
+Operators already integrated include **Brilliant Nodes** (H100 SXM fleet), **TensorNet / TensorMesh**, **outcrop.vc**, **Bitscale.vc**, **FlopMesh**, **TrackingPort**, **euinfer** (EU BF16 fleet), **Tayadesu**, **jiweiqi168**, **Collectif FLOP**, **Silk Nodes**, **keelrack**, **Degenerd19**, **cantsleep18**, **geekciti**, and **mitche666**.
 
 To list your public directory API or standalone HTTPS miner endpoints, open a PR updating [`data/seed_miners.json`](data/seed_miners.json):
 - **Directory API** (`directories[]`): public HTTPS (port 443) endpoint returning a JSON array (or `{"data": [...]}` / `{"miners": [...]}`) with `endpoint` (and optional `miner`, `model`, `minEscrowFlop`).
@@ -104,7 +104,7 @@ To list your public directory API or standalone HTTPS miner endpoints, open a PR
 (cd scripts && npm ci --no-audit --no-fund)
 
 # 2. Collect fresh snapshot + routes + health + upstream + manifest feeds
-python3 scripts/collect.py --state-file /tmp/floppulse_state.json --max-probes 480 --probe-workers 36
+python3 scripts/collect.py --state-file /tmp/floppulse_state.json --max-probes 560 --probe-workers 40
 
 # 3. Run offline PR validator, JS syntax checks, and automated test suite
 python3 scripts/validate_pr.py --head-seed data/seed_miners.json --policy data/policy.json

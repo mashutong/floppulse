@@ -405,6 +405,13 @@
       "model": "qwen/qwen3-14b",
       "source": "operator-pr",
       "operator": "Bitscale.vc"
+    },
+    {
+      "endpoint": "https://flop-testnet.zen-folio.com",
+      "miner": "5D7jkjqWpr97zw8vaofaKxUwtU7Yd45G4FMwFJpuXXMEPJy1",
+      "model": "qwen/qwen3-1.7b",
+      "source": "operator-issue",
+      "operator": "mitche666"
     }
   ],
   "anti_scam": {
