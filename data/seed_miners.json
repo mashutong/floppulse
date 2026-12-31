@@ -412,6 +412,13 @@
       "model": "qwen/qwen3-1.7b",
       "source": "operator-issue",
       "operator": "mitche666"
+    },
+    {
+      "endpoint": "https://flop-miner-testnet.my-little-home.net",
+      "miner": "5DWzbeRJuNreeg2G3KB3mND7y69ThPiQuvLBAGNU5ZV2dEUk",
+      "model": "qwen/qwen3-4b",
+      "source": "operator-pr",
+      "operator": "swooned3636"
     }
   ],
   "anti_scam": {
