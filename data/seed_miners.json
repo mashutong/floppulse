@@ -74,6 +74,14 @@
       "url": "https://flop.outcrop.vc/api/miners",
       "kind": "miners_api",
       "homepage": "https://flop.outcrop.vc"
+    },
+    {
+      "id": "tora-fleet",
+      "name": "tora-fleet Live Feed (#2919)",
+      "operator": "tora-fleet",
+      "url": "https://tora-toys.com/api/miners",
+      "kind": "miners_api",
+      "homepage": "https://tora-toys.com/api/miners"
     }
   ],
   "seed_endpoints": [
